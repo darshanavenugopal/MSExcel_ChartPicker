@@ -85,7 +85,7 @@ export const App: React.FC = () => {
       const wb = XLSX.read(data, { type: 'array' });
       const firstSheet = wb.SheetNames[0];
       const ws = wb.Sheets[firstSheet];
-      const rows = XLSX.utils.sheet_to_json<CellValue[]>(ws, { header: 1 });
+      const rows = XLSX.utils.sheet_to_json<CellValue[]>(ws, { header: 1, raw: false });
       if (rows.length >= 2) {
         setSheetData(rows);
         setSheetTitle(file.name.replace(/\.(xlsx|xls|csv)$/i, ''));
