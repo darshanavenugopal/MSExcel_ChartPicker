@@ -229,9 +229,9 @@ export function profileSheet(rawData: CellValue[][]): DataProfile {
     const SCALE_MULT: Record<string, number> = { '': 1, K: 1e3, M: 1e6, B: 1e9 };
     const SCALE_ORDER = ['', 'K', 'M', 'B'];
     let headerScale = '';
-    if (/\(\$m\)|\(\$mm\)|\bm\b/i.test(name)) headerScale = 'M';
-    else if (/\(\$k\)|\bk\b/i.test(name)) headerScale = 'K';
-    else if (/\(\$b\)|\bb\b/i.test(name)) headerScale = 'B';
+    if (/\(\s*\$?\s*(?:m|mm|mn|millions?)\s*\)|\$\s*m\b|\bin\s+millions?\b/i.test(name)) headerScale = 'M';
+    else if (/\(\s*\$?\s*(?:k|thousands?)\s*\)|\$\s*k\b|\bin\s+thousands?\b/i.test(name)) headerScale = 'K';
+    else if (/\(\s*\$?\s*(?:b|bn|billions?)\s*\)|\$\s*b\b|\bin\s+billions?\b/i.test(name)) headerScale = 'B';
 
     const distinctScales = new Set(validParsed.map((p) => p.scaleSuffix || headerScale));
     let canonicalScale: string | undefined =
