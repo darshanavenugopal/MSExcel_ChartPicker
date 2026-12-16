@@ -16,10 +16,16 @@ function isBlankCell(v: CellValue): boolean {
   return v === null || v === undefined || String(v).trim() === '';
 }
 
+function looksNumericCell(v: CellValue): boolean {
+  const s = String(v ?? '').trim();
+  if (!s) return false;
+  return /^[$€£¥+-]?\s*\d[\d,]*(?:\.\d+)?\s*[kmb%]?$/i.test(s);
+}
+
 /**
  * Cleans raw 2D sheet rows:
  * - removes completely empty rows
- * - skips single-cell title banners above a multi-column header row
+ * - skips single-cell title banners above a multi-column text header row
  * - trims empty leading/trailing columns
  * - pads ragged rows to uniform width
  */
@@ -30,7 +36,7 @@ export function normalizeImportedRows(rawRows: CellValue[][]): CellValue[][] {
 
   if (nonEmptyRows.length === 0) return [];
 
-  // Detect single-cell title banner rows before the actual multi-column header
+  // Detect single-cell title banner rows before the actual multi-column text header
   let headerIdx = 0;
   const maxScan = Math.min(5, nonEmptyRows.length - 1);
   for (let i = 0; i < maxScan; i++) {
@@ -39,8 +45,9 @@ export function normalizeImportedRows(rawRows: CellValue[][]): CellValue[][] {
       headerIdx = i;
       break;
     }
-    const nextFilled = nonEmptyRows[i + 1].filter((c) => !isBlankCell(c)).length;
-    if (filledCount === 1 && nextFilled >= 2) {
+    const nextCells = nonEmptyRows[i + 1].filter((c) => !isBlankCell(c));
+    const nextLooksLikeHeader = nextCells.length >= 2 && nextCells.every((c) => !looksNumericCell(c));
+    if (filledCount === 1 && nextLooksLikeHeader) {
       headerIdx = i + 1;
       break;
     }
