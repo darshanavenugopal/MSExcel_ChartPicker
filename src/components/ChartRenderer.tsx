@@ -857,11 +857,20 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
     ? decision.synthesis.actionTitle
     : decision.synthesis.descriptiveTitle;
 
+  const activeCandidate =
+    chartType === decision.primary.chartType
+      ? decision.primary
+      : decision.alternatives.find((a) => a.chartType === chartType);
+  const activeBaseSubtitle =
+    chartType === decision.primary.chartType
+      ? decision.synthesis.subtitle
+      : `${activeCandidate?.label || chartType} • ${decision.profile.rowCount} rows • ${decision.branchRule}`;
+
   const subtitle = isBaseline
     ? 'Current Excel Copilot Baseline (Default Clustered Column)'
     : mckinseyMode
-    ? `${decision.synthesis.subtitle} • Grounded Fact Gate: Verified`
-    : decision.synthesis.subtitle;
+    ? `${activeBaseSubtitle} • Grounded Fact Gate: Verified`
+    : activeBaseSubtitle;
 
   return (
     <div className={`chart-card ${isBaseline ? 'chart-card-baseline' : 'chart-card-enhanced'}`}>

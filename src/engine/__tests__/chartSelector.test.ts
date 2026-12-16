@@ -135,4 +135,43 @@ describe('Regression Edge Cases (Review Fixes)', () => {
     expect(decision.synthesis.actionTitle).toContain('Public Sector leads Profit Margin (%) (28%)');
     expect(decision.synthesis.factVerification.verified).toBe(true);
   });
+
+  it('recognizes Fiscal Year header with four-digit years as a time series', () => {
+    const data = [
+      ['Fiscal Year', 'Revenue ($M)'],
+      [2020, 10],
+      [2021, 14],
+      [2022, 19],
+      [2023, 25],
+      [2024, 31],
+      [2025, 38],
+    ];
+    const decision = selectChart(data);
+    expect(decision.profile.dateCols).toHaveLength(1);
+    expect(decision.primary.chartType).toBe('line');
+  });
+
+  it('uses header scale suffix ($M) for bare numbers when column mixes suffixes', () => {
+    const data = [
+      ['Segment', 'Revenue ($M)'],
+      ['Enterprise', 2],
+      ['SMB', '$900K'],
+    ];
+    const decision = selectChart(data);
+    expect(decision.profile.facts.topLabel).toBe('Enterprise');
+    expect(decision.profile.primaryMetricCol?.numericValues[0]).toBeCloseTo(2);
+    expect(decision.profile.primaryMetricCol?.numericValues[1]).toBeCloseTo(0.9);
+  });
+
+  it('flags differing K/M currency scales across columns as a unit mismatch', () => {
+    const data = [
+      ['Region', 'Revenue ($M)', 'Support Cost ($K)'],
+      ['North', '$2M', '$900K'],
+      ['South', '$3.5M', '$750K'],
+      ['West', '$1.8M', '$620K'],
+    ];
+    const decision = selectChart(data);
+    expect(decision.profile.hasUnitMismatch).toBe(true);
+    expect(decision.primary.chartType).toBe('combo_dual_axis');
+  });
 });
