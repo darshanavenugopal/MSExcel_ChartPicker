@@ -338,10 +338,11 @@ function buildEChartsOption(
     const negData: (number | string)[] = [];
     const totalData: (number | string)[] = [];
     let running = 0;
+    let hasRunning = false;
 
     vals1.forEach((rawV, i) => {
       if (Number.isNaN(rawV)) {
-        baseData.push(running);
+        baseData.push(hasRunning ? running : 0);
         posData.push('-');
         negData.push('-');
         totalData.push('-');
@@ -354,11 +355,17 @@ function buildEChartsOption(
         posData.push('-');
         negData.push('-');
         running = v;
+        hasRunning = true;
       } else if (i === vals1.length - 1) {
         baseData.push(0);
         totalData.push(v);
         posData.push('-');
         negData.push('-');
+      } else if (!hasRunning) {
+        baseData.push(0);
+        posData.push('-');
+        negData.push('-');
+        totalData.push('-');
       } else if (v >= 0) {
         baseData.push(running);
         posData.push(v);
