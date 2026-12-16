@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import { SAMPLE_WORKBOOKS } from '../../data/sampleWorkbooks';
+import { selectChart, verifyFactsInText } from '../chartSelector';
+
+describe('ChartPicker Decision Tree — 17-Dataset Benchmark', () => {
+  for (const wb of SAMPLE_WORKBOOKS) {
+    it(`selects ${wb.expectedChart} for "${wb.name}" and passes Fact Gate`, () => {
+      const decision = selectChart(wb.data, wb.defaultPrompt);
+      expect(decision.primary.chartType).toBe(wb.expectedChart);
+      expect(decision.synthesis.factVerification.verified).toBe(true);
+      expect(decision.synthesis.factVerification.ungroundedTokens).toEqual([]);
+      expect(decision.synthesis.actionTitle.length).toBeGreaterThan(10);
+    });
+  }
+});
+
+describe('Complex Scenario: Sales ($) & Profit Margin (%) Across Multiple Segments', () => {
+  const salesProfit = SAMPLE_WORKBOOKS.find((w) => w.id === 'sales-profit-segments')!;
+
+  it('chooses Dual-Axis Combo by default and rejects Single-Axis Bar + Pie', () => {
+    const decision = selectChart(salesProfit.data, 'Show sales and profit % across segments');
+    expect(decision.profile.hasUnitMismatch).toBe(true);
+    expect(decision.primary.chartType).toBe('combo_dual_axis');
+    expect(decision.rejected.some((r) => r.chartType === 'clustered_column' && r.ruleId === 'G-UNIT-MISMATCH')).toBe(true);
+    expect(decision.rejected.some((r) => r.chartType === 'pie' && r.ruleId === 'G-RATE-PIE')).toBe(true);
+    expect(decision.synthesis.actionTitle).toContain('Enterprise');
+    expect(decision.synthesis.actionTitle).toContain('$42M');
+    expect(decision.synthesis.actionTitle).toContain('24%');
+  });
+
+  it('switches to Scatter Plot when prompt asks about margin vs volume trade-off / outliers', () => {
+    const decision = selectChart(
+      salesProfit.data,
+      'Which segments are high-margin vs high-volume? Highlight outliers'
+    );
+    expect(decision.primary.chartType).toBe('scatter');
+    expect(decision.alternatives.some((a) => a.chartType === 'combo_dual_axis')).toBe(true);
+    expect(decision.synthesis.factVerification.verified).toBe(true);
+  });
+
+  it('switches to Marimekko when prompt asks for 2D revenue share and margin', () => {
+    const decision = selectChart(
+      salesProfit.data,
+      'Show revenue share and margin in a 2D Marimekko view'
+    );
+    expect(decision.primary.chartType).toBe('marimekko');
+    expect(decision.synthesis.factVerification.verified).toBe(true);
+  });
+});
+
+describe('Guardrail Critic & Fact Verifier', () => {
+  it('blocks Pie/Donut when overlapping % responses sum > 105%', () => {
+    const survey = SAMPLE_WORKBOOKS.find((w) => w.id === 'overlapping-survey')!;
+    const decision = selectChart(survey.data, 'Show % distribution of features');
+    expect(decision.profile.isOverlappingPercent).toBe(true);
+    expect(decision.primary.chartType).toBe('horizontal_bar');
+    expect(decision.rejected.some((r) => r.chartType === 'pie' && r.ruleId === 'G-SUM-PIE')).toBe(true);
+  });
+
+  it('blocks Pie/Donut when 12 segments exceed readability threshold', () => {
+    const highCard = SAMPLE_WORKBOOKS.find((w) => w.id === 'high-cardinality-segments')!;
+    const decision = selectChart(highCard.data, highCard.defaultPrompt);
+    expect(decision.primary.chartType).toBe('horizontal_bar');
+    expect(decision.primary.isGuardrailAdjusted).toBe(true);
+    expect(decision.rejected.some((r) => r.chartType === 'pie' && r.ruleId === 'G-CARD-PIE')).toBe(true);
+  });
+
+  it('catches ungrounded hallucinated numbers in Fact Gate', () => {
+    const check = verifyFactsInText('Enterprise grew 99% to $42M', ['42', '24', '6']);
+    expect(check.verified).toBe(false);
+    expect(check.ungroundedTokens).toContain('99');
+  });
+});

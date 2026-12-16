@@ -1,0 +1,54 @@
+@startuml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+
+LAYOUT_TOP_DOWN()
+LAYOUT_WITH_LEGEND()
+
+title MSExcel_ChartPicker — Hybrid Architecture (Deterministic Grounding + Judgment Layer)
+
+Person(user, "Excel User / MS PM Reviewer", "Uploads or edits spreadsheet data, prompts Copilot, compares Current vs. Enhanced charts")
+
+System_Boundary(app, "MSExcel_ChartPicker Web App (Static React + TypeScript on GitHub Pages)") {
+
+    Container_Boundary(ui, "Presentation & Excel Mockup Layer") {
+        Component(excel_ui, "Excel Web Shell & Grid", "React + SheetJS", "Editable spreadsheet grid, CSV/XLSX import, 16-dataset benchmark selector")
+        Component(copilot_pane, "Copilot Side Pane", "React", "Prompt input, Before/After toggle, Decision Trace Inspector, 1-click chart switcher, McKinsey Polish toggle")
+        Component(renderer, "Chart Renderer", "Apache ECharts + Custom SVG", "Renders 18 native Excel & executive chart types with McKinsey visual hierarchy")
+    }
+
+    Container_Boundary(det, "Deterministic Grounding Layer (Zero Hallucination)") {
+        Component(profiler, "Sheet Profiler", "TypeScript", "Extracts exact types, units ($ vs %), cardinality, sum-to-100%, sign, dates, hierarchy, geo, correlation, outliers")
+        Component(tree, "Decision Tree & Scoring Engine", "TypeScript Skill Rubric", "Maps Zelazny/McKinsey analytical message + profiler signals across 15 Excel chart branches")
+        Component(critic, "Guardrail Critic & Fact Verifier", "TypeScript", "Disqualifies invalid charts (e.g., Pie on rates, single-axis dual units) and verifies every number in titles against sheet cells")
+    }
+
+    Container_Boundary(judge, "Judgment & Narrative Layer (Pluggable)") {
+        Component(intent, "Intent & Message Classifier", "Rule + Keyword Scorer (Prototype) / SLM (Prod)", "Infers analytical message from prompt (Comparison vs. Correlation vs. Composition vs. Bridge)")
+        Component(synth, "McKinsey Synthesis Engine", "Grounded Template + Fact Slots (Prototype) / SLM (Prod)", "Generates Action Title, focal-point highlight, and 1-sentence rationale strictly from verified ProfilerFacts JSON")
+    }
+}
+
+System_Ext(slm, "Pluggable Open-Source SLM (Production / Local Copilot Tier)", "Phi-3.5 / Qwen2.5-7B / Llama-3.1-8B via ONNX or Azure AI Foundry. Not required for zero-key GitHub Pages demo.")
+
+Rel(user, excel_ui, "Edits cells / uploads CSV/XLSX / selects benchmark")
+Rel(user, copilot_pane, "Enters prompt / toggles Before-After & McKinsey mode")
+
+Rel(excel_ui, profiler, "Passes raw cell range")
+Rel(copilot_pane, intent, "Passes user prompt")
+
+Rel(profiler, tree, "DataProfile JSON")
+Rel(intent, tree, "AnalyticalMessage + weights")
+Rel(tree, critic, "Ranked candidates + scores")
+Rel(profiler, critic, "Exact cell stats")
+
+Rel(critic, synth, "Winner + ProfilerFacts")
+Rel(synth, critic, "Verify numbers in title")
+Rel(critic, copilot_pane, "Decision trace & rationale")
+Rel(synth, renderer, "Chart spec & Action Title")
+Rel(renderer, excel_ui, "Live chart on canvas")
+
+Rel_D(intent, slm, "Prod: prompt parsing", "JSON")
+Rel_D(synth, slm, "Prod: headline phrasing", "Grounded JSON")
+
+@enduml

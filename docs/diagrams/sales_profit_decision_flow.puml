@@ -1,0 +1,76 @@
+@startuml
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 12
+skinparam ArrowColor #334155
+skinparam ActivityBorderColor #1E293B
+skinparam ActivityBackgroundColor #F8FAFC
+skinparam ActivityDiamondBackgroundColor #EFF6FF
+skinparam ActivityDiamondBorderColor #2563EB
+skinparam NoteBackgroundColor #FEF3C7
+skinparam NoteBorderColor #D97706
+
+title Decision Flow: "Sales ($) & Profit Margin (%) Across Multiple Segments"
+
+start
+
+:<b>Input Range (Editable Excel Table)</b>
+Columns: Segment (5 rows) | Sales ($M) | Profit Margin (%)
+Enterprise: $42M, 24% | Mid-Market: $28M, 19% | SMB: $18M, 11%
+Consumer: $12M, 6% | Public Sector: $8M, 15%;
+
+partition "1. Deterministic Sheet Profiler (Zero LLM)" #F1F5F9 {
+  :Extract exact structural & statistical signals:
+  • Categorical dim = 1 (Segment, cardinality n = 5)
+  • Numeric series = 2 (Sales $, Profit %)
+  • <b>Unit / Scale Mismatch = TRUE</b> ($M [8–42] vs. % [6%–24%])
+  • Sum-to-100% = FALSE (Profit % is a rate, not part-to-whole)
+  • Monotonic Date Axis = FALSE
+  • Correlation r(Sales, Profit%) = +0.86; outlier = Public Sector (15%);
+}
+
+partition "2. Judgment Layer: Intent + Analytical Message" #EFF6FF {
+  :Classify User Prompt + Data Signals into McKinsey/Zelazny Message;
+  if (Prompt asks about trade-off / quadrants / outliers?\ne.g. "Which segments are high-margin vs high-volume?") then (Yes: Correlation)
+    #DCFCE7:<b>Candidate: Scatter Plot (XY)</b>
+    X = Sales ($M), Y = Profit Margin (%)
+    + Median quadrant lines + outlier callout;
+  elseif (Prompt asks about 2D share + profitability?\ne.g. "Show revenue share and margin") then (Yes: 2D Composition)
+    #DCFCE7:<b>Candidate: Variable-Width Bar / Marimekko</b>
+    or <b>Combo + Share % Labels</b>;
+  else (Default: "Show sales & profit % by segment"\nMulti-Metric Comparison)
+    #DCFCE7:<b>Primary Winner: Combo Chart</b>
+    Clustered Column (Sales $M, Primary Y, sorted desc)
+    + Line with Markers (Profit %, Secondary Y);
+  endif
+}
+
+partition "3. Guardrail Critic (Deterministic Disqualification)" #FEF2F2 {
+  :Evaluate & reject invalid Excel charts:
+  • <color:#DC2626><b>[REJECT] Single-Axis Clustered Bar</b></color> (Current Copilot default):
+    Profit % (0.06–0.24) invisible next to Sales ($8M–$42M)
+  • <color:#DC2626><b>[REJECT] Pie / Donut</b></color>:
+    2 metrics; Profit % is a rate, not additive parts of 100%
+  • <color:#DC2626><b>[REJECT] Dual-Axis Line + Line</b></color>:
+    Discrete segments on X-axis; volume ($) should be bars, rate (%) markers/line
+  • <color:#D97706><b>[WARN] Cardinality Check</b></color>:
+    If n > 10 segments, downgrade Combo -> Scatter or Small Multiples;
+}
+
+partition "4. Grounded McKinsey Synthesis & Fact Verifier" #F0FDF4 {
+  :Compute verified ProfilerFacts JSON (no freehand math):
+  • Top segment: Enterprise ($42M, 24%)
+  • Lowest margin: Consumer ($12M, 6%) — 18pp gap
+  • Outlier: Public Sector ($8M, 15% margin > SMB 11%);
+  :Generate Action Title & Visual Polish:
+  • <b>Title</b>: "Enterprise leads volume ($42M) & margin (24%); Consumer lags at 6%"
+  • <b>Color</b>: Muted gray bars, accent highlight on focal segment
+  • <b>Fact Gate</b>: Regex/AST verifies every number in title exists in ProfilerFacts;
+}
+
+:<b>Render in Excel Canvas + Copilot Rationale Pane</b>
+Shows winning Combo Chart + 1-click switch to Scatter (trade-off view)
++ Before/After toggle vs. Current Copilot Bar Chart;
+
+stop
+@enduml
