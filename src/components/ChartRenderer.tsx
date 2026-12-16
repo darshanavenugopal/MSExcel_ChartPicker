@@ -720,6 +720,53 @@ function buildEChartsOption(
   // 13. 100% STACKED BAR & STACKED COLUMN
   if (chartType === 'stacked_bar_100' || chartType === 'stacked_column') {
     const is100 = chartType === 'stacked_bar_100';
+    // When comparing segment % distribution across independent metrics (e.g. Sales & Profit),
+    // show one 100% bar per metric with each segment's % share stacked inside.
+    if (is100 && !profile.has2DCompositionMatrix && profile.numericCols.length >= 2) {
+      const metricNames = profile.numericCols.map((c) => c.name);
+      const colTotals = profile.numericCols.map(
+        (c) => c.numericValues.reduce((a, v) => a + (Number.isFinite(v) && v > 0 ? v : 0), 0) || 1
+      );
+      return {
+        textStyle,
+        tooltip: {
+          ...baseTooltip,
+          valueFormatter: (val: unknown) => (val === null || val === undefined ? '—' : `${val}%`),
+        },
+        legend: { top: 0, right: 12, textStyle: { fontSize: 11 } },
+        grid: { left: 115, right: 24, top: 36, bottom: 32 },
+        xAxis: { type: 'value', max: 100, axisLabel: { formatter: '{value}%' } },
+        yAxis: { type: 'category', data: metricNames },
+        series: labels.map((segLabel, rIdx) => ({
+          name: segLabel,
+          type: 'bar' as const,
+          stack: 'total',
+          barMaxWidth: 46,
+          itemStyle: {
+            color: mckinseyMode
+              ? MCKINSEY_SERIES[rIdx % MCKINSEY_SERIES.length]
+              : OFFICE_COLORS[rIdx % OFFICE_COLORS.length],
+          },
+          label: {
+            show: true,
+            position: 'inside' as const,
+            formatter: (params: unknown) => {
+              const p = params as { value?: number };
+              return typeof p.value === 'number' && p.value >= 7 ? `${p.value.toFixed(0)}%` : '';
+            },
+            color: '#FFFFFF',
+            fontSize: 11,
+            fontWeight: 600,
+          },
+          data: profile.numericCols.map((col, cIdx) => {
+            const v = col.numericValues[rIdx];
+            if (!Number.isFinite(v) || v <= 0) return 0;
+            return Number(((v / colTotals[cIdx]) * 100).toFixed(1));
+          }),
+        })),
+      };
+    }
+
     const rowTotals = labels.map((_, rIdx) =>
       profile.numericCols.reduce((a, c) => a + Math.max(0, c.numericValues[rIdx] || 0), 0) || 1
     );

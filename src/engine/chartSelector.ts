@@ -1,4 +1,4 @@
-import { classifyIntent } from './intentClassifier';
+import { classifyIntent, projectSheetForPrompt } from './intentClassifier';
 import { profileSheet } from './profiler';
 import {
   AnalyticalMessage,
@@ -194,7 +194,8 @@ function buildMcKinseySynthesis(
 }
 
 export function selectChart(rawData: CellValue[][], prompt = ''): ChartDecision {
-  const profile = profileSheet(rawData);
+  const effectiveData = projectSheetForPrompt(rawData, prompt);
+  const profile = profileSheet(effectiveData);
   const intent = classifyIntent(prompt);
 
   const candidates: ChartCandidate[] = [];
@@ -560,18 +561,36 @@ export function selectChart(rawData: CellValue[][], prompt = ''): ChartDecision 
     baselineFailureReason = 'Current Copilot renders 3 correlated metrics as clustered bars per entity, hiding the X-vs-Y relationship completely.';
   }
   // ── BRANCH 3: 2D Multi-Group Composition (Marimekko / 100% Stacked) ──────────
-  else if (profile.has2DCompositionMatrix || intent.inferredMessage === 'part_to_whole_2d') {
+  else if (
+    profile.has2DCompositionMatrix ||
+    (intent.inferredMessage === 'part_to_whole_2d' && numCols >= 2)
+  ) {
     message = 'part_to_whole_2d';
     branchId = 'B3';
-    branchRule = '2 categorical dimensions (rows x sub-segment columns) comparing composition & total size';
-    candidates.push(
-      makeCandidate('marimekko', 94, [
-        `Detected ${n} groups x ${numCols} additive sub-segments.`,
-        'Marimekko encodes both group total size (width) and internal % mix (height) in one executive view.',
-      ]),
-      makeCandidate('stacked_bar_100', 89, ['Native Excel 100% Stacked Bar simplifies pure % mix comparison across equal-width groups.']),
-      makeCandidate('stacked_column', 80, ['Stacked Column emphasizes absolute totals across groups.'])
-    );
+    if (!profile.has2DCompositionMatrix && numCols >= 2) {
+      const metricNames = profile.numericCols.map((c) => c.name).join(' & ');
+      branchRule = 'Multi-metric % distribution across segments in the same chart';
+      candidates.push(
+        makeCandidate('stacked_bar_100', 95, [
+          `Computes each segment's % share across ${metricNames} side-by-side in one normalized 100% chart.`,
+          'Native Excel 100% Stacked Bar makes it easy to spot segments that contribute a disproportionate share of profit vs. sales.',
+        ]),
+        makeCandidate('marimekko', 88, [
+          `Encodes segment share of ${profile.primaryMetricCol?.name || 'primary metric'} and secondary composition in one 2D chart.`,
+        ]),
+        makeCandidate('clustered_column', 80, ['Clustered Column shows exact absolute values side-by-side instead of % shares.'])
+      );
+    } else {
+      branchRule = '2 categorical dimensions (rows x sub-segment columns) comparing composition & total size';
+      candidates.push(
+        makeCandidate('marimekko', 94, [
+          `Detected ${n} groups x ${numCols} additive sub-segments.`,
+          'Marimekko encodes both group total size (width) and internal % mix (height) in one executive view.',
+        ]),
+        makeCandidate('stacked_bar_100', 89, ['Native Excel 100% Stacked Bar simplifies pure % mix comparison across equal-width groups.']),
+        makeCandidate('stacked_column', 80, ['Stacked Column emphasizes absolute totals across groups.'])
+      );
+    }
     rejected.push(
       makeRejection('pie', `Requires ${n} separate Pie charts to compare composition across groups—hard to scan.`, 'G-MULTI-PIE')
     );
@@ -704,6 +723,47 @@ export function selectChart(rawData: CellValue[][], prompt = ''): ChartDecision 
       rejected.push(
         makeRejection('pie', 'Independent metrics do not form a meaningful part-to-whole 100% total.', 'G-NONSHARE-PIE')
       );
+    }
+  }
+
+  // Honor explicit user chart-modification requests unless blocked by a guardrail
+  if (intent.explicitChartHint) {
+    const requested = intent.explicitChartHint;
+    const isBlocked = rejected.some((r) => r.chartType === requested);
+    const structurallyOk =
+      (requested === 'horizontal_bar' && numCols >= 1) ||
+      (requested === 'clustered_column' && numCols >= 1) ||
+      (requested === 'stacked_column' && numCols >= 2 && !profile.hasUnitMismatch) ||
+      (requested === 'stacked_bar_100' && numCols >= 2 && !profile.hasUnitMismatch) ||
+      (requested === 'line' && numCols >= 1 && !profile.hasUnitMismatch) ||
+      (requested === 'stacked_area' && numCols >= 2 && !profile.hasUnitMismatch) ||
+      (requested === 'combo_dual_axis' && numCols >= 2) ||
+      (requested === 'scatter' && numCols >= 2) ||
+      (requested === 'bubble' && numCols >= 3) ||
+      (requested === 'marimekko' && numCols >= 2) ||
+      ((requested === 'donut' || requested === 'pie') &&
+        numCols === 1 &&
+        n >= 2 &&
+        n <= 8 &&
+        !profile.primaryMetricCol?.hasNegatives &&
+        !profile.isOverlappingPercent);
+
+    if (!isBlocked && structurallyOk) {
+      const existing = candidates.find((c) => c.chartType === requested);
+      if (existing) {
+        existing.score = 98;
+        existing.reasons = [
+          `Updated to requested ${existing.label} per your prompt.`,
+          ...existing.reasons,
+        ];
+      } else {
+        candidates.push(
+          makeCandidate(requested, 98, [
+            `Updated to requested ${CHART_METADATA[requested].label} per your prompt.`,
+            'Passed all mathematical and visual guardrails for the active dataset.',
+          ])
+        );
+      }
     }
   }
 

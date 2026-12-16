@@ -209,4 +209,69 @@ describe('Regression Edge Cases (Review Fixes)', () => {
     const decision = selectChart(data, 'Show a bubble chart of spend vs revenue sized by market size');
     expect(decision.primary.chartType).toBe('bubble');
   });
+
+  it('understands "segment % distribution by sales & profit in the same chart" for Sales ($) + Profit (%)', () => {
+    const wb = SAMPLE_WORKBOOKS.find((w) => w.id === 'sales-profit-segments')!;
+    const decision = selectChart(
+      wb.data,
+      'Show segment % distribution by sales & profit in the same chart'
+    );
+    expect(decision.primary.chartType).toBe('marimekko');
+  });
+
+  it('understands "segment % distribution by sales & profit in the same chart" for Sales ($) + Profit ($)', () => {
+    const data = [
+      ['Segment', 'Sales ($)', 'Profit ($)'],
+      ['Enterprise', 480000, 134400],
+      ['Mid-Market', 310000, 65100],
+      ['SMB', 190000, 26600],
+      ['Consumer', 140000, 11200],
+    ];
+    const decision = selectChart(
+      data,
+      'segment % distribution by sales & profit in the same chart'
+    );
+    expect(decision.primary.chartType).toBe('stacked_bar_100');
+  });
+
+  it('projects named columns and aggregates duplicate segment rows from wide transactional sheets', () => {
+    const data = [
+      ['Order ID', 'Region', 'Segment', 'Sales ($)', 'Profit ($)', 'Units'],
+      ['ORD-1', 'West', 'Enterprise', 1200, 360, 10],
+      ['ORD-2', 'East', 'Enterprise', 800, 240, 8],
+      ['ORD-3', 'West', 'SMB', 600, 90, 12],
+      ['ORD-4', 'South', 'SMB', 400, 60, 6],
+      ['ORD-5', 'North', 'Consumer', 500, 50, 15],
+    ];
+    const decision = selectChart(
+      data,
+      'show segment % distribution by sales & profit in the same chart'
+    );
+    expect(decision.profile.rowCount).toBe(3);
+    expect(decision.profile.primaryCategoryCol?.name).toBe('Segment');
+    expect(decision.profile.numericCols.map((c) => c.name)).toEqual(['Sales ($)', 'Profit ($)']);
+    expect(decision.primary.chartType).toBe('stacked_bar_100');
+  });
+
+  it('honors explicit chart-modification prompts unless blocked by guardrails', () => {
+    const wb = SAMPLE_WORKBOOKS.find((w) => w.id === 'sales-profit-segments')!;
+    const barDecision = selectChart(wb.data, 'change to horizontal bar chart');
+    expect(barDecision.primary.chartType).toBe('horizontal_bar');
+
+    // Pie is still blocked for dual-unit Sales $ + Profit %
+    const pieDecision = selectChart(wb.data, 'make it a pie chart');
+    expect(pieDecision.primary.chartType).not.toBe('pie');
+    expect(pieDecision.rejected.some((r) => r.chartType === 'pie')).toBe(true);
+  });
+
+  it('does not classify batch codes like 1-Decaf-2025 as dates', () => {
+    const data = [
+      ['Batch', 'Yield'],
+      ['1-Decaf-2025', 92],
+      ['2-Decaf-2025', 88],
+      ['3-Decaf-2025', 95],
+    ];
+    const decision = selectChart(data);
+    expect(decision.profile.dateCols).toHaveLength(0);
+  });
 });
