@@ -442,6 +442,8 @@ export function selectChart(rawData: CellValue[][], prompt = ''): ChartDecision 
     profile.primaryCategoryCol &&
     !(
       profile.numericCols.length >= 3 &&
+      profile.categoricalCols.length <= 1 &&
+      intent.explicitChartHint !== 'scatter' &&
       (intent.explicitChartHint === 'bubble' || intent.inferredMessage === 'correlation')
     )
   ) {
@@ -538,7 +540,7 @@ export function selectChart(rawData: CellValue[][], prompt = ''): ChartDecision 
   ) {
     message = 'correlation';
     branchId = 'B13';
-    const isBubble = numCols >= 3 && n <= 30;
+    const isBubble = numCols >= 3 && n <= 30 && intent.explicitChartHint !== 'scatter';
     branchRule = isBubble
       ? '3 continuous numeric metrics (X, Y, Size) -> Bubble Chart'
       : '2 continuous numeric metrics -> Scatter (XY)';
