@@ -173,5 +173,40 @@ describe('Regression Edge Cases (Review Fixes)', () => {
     const decision = selectChart(data);
     expect(decision.profile.hasUnitMismatch).toBe(true);
     expect(decision.primary.chartType).toBe('combo_dual_axis');
+    expect(decision.alternatives.some((a) => a.chartType === 'marimekko')).toBe(false);
+  });
+
+  it('does not interpret scenario letter B in Plan B Cost ($) as billions', () => {
+    const data = [
+      ['Item', 'Plan B Cost ($)'],
+      ['Server', 120],
+      ['Storage', '$200K'],
+    ];
+    const decision = selectChart(data);
+    expect(decision.profile.facts.topLabel).toBe('Storage');
+  });
+
+  it('does not classify Response Time (ms) readings near 2000 as dates', () => {
+    const data = [
+      ['Endpoint', 'Response Time (ms)'],
+      ['/api/v1/search', 1950],
+      ['/api/v1/orders', 2010],
+      ['/api/v1/auth', 2040],
+    ];
+    const decision = selectChart(data);
+    expect(decision.profile.dateCols).toHaveLength(0);
+    expect(decision.profile.numericCols).toHaveLength(1);
+  });
+
+  it('keeps 3-metric bubble requests in the bubble branch even when currency scales differ', () => {
+    const data = [
+      ['Channel', 'Ad Spend ($K)', 'Revenue ($M)', 'Market Size'],
+      ['Search', '$120K', '$2.4M', 80],
+      ['Social', '$90K', '$1.5M', 65],
+      ['Display', '$60K', '$0.9M', 40],
+      ['Email', '$30K', '$1.1M', 55],
+    ];
+    const decision = selectChart(data, 'Show a bubble chart of spend vs revenue sized by market size');
+    expect(decision.primary.chartType).toBe('bubble');
   });
 });

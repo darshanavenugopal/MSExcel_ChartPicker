@@ -70,13 +70,13 @@ export const SAMPLE_WORKBOOKS: SampleWorkbook[] = [
   },
   {
     id: 'overlapping-survey',
-    name: '4. Feature Adoption Survey (Sums to 164%)',
+    name: '4. Feature Adoption Survey (Sums to 220%)',
     sheetName: 'Survey_Adoption',
     category: 'Guardrail / Non-100%',
     defaultPrompt: 'Chart feature adoption percentages',
     alternatePrompts: ['Compare adoption rates across features'],
     expectedChart: 'horizontal_bar',
-    baselineTrap: 'Multi-select % responses sum to 164% — Pie/Donut is mathematically invalid and blocked.',
+    baselineTrap: 'Multi-select % responses sum to 220% — Pie/Donut is mathematically invalid and blocked.',
     description: 'Adversarial guardrail test: % header with overlapping non-exclusive responses.',
     data: [
       ['Excel Feature', 'Adoption (%)'],
