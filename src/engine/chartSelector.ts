@@ -437,15 +437,23 @@ export function selectChart(rawData: CellValue[][], prompt = ''): ChartDecision 
     baselineFailureReason = 'Current Copilot draws paired vertical bars that make rank shifts and rate-of-change hard to scan.';
   }
   // ── BRANCH 5 / 13: Multi-Metric Unit Mismatch (e.g., Sales $ & Profit % by Segment) ──
-  else if (profile.hasUnitMismatch && profile.primaryCategoryCol) {
+  else if (
+    profile.hasUnitMismatch &&
+    profile.primaryCategoryCol &&
+    !(
+      profile.numericCols.length >= 3 &&
+      (intent.explicitChartHint === 'bubble' || intent.inferredMessage === 'correlation')
+    )
+  ) {
+    const canMarimekko = profile.secondaryMetricCol?.unit === 'percent';
     const wantsScatter =
       intent.inferredMessage === 'correlation' ||
       intent.explicitChartHint === 'scatter' ||
       intent.focusHint === 'tradeoff' ||
       n > 10;
     const wants2D =
-      intent.inferredMessage === 'part_to_whole_2d' ||
-      intent.explicitChartHint === 'marimekko';
+      canMarimekko &&
+      (intent.inferredMessage === 'part_to_whole_2d' || intent.explicitChartHint === 'marimekko');
 
     if (wantsScatter) {
       message = 'correlation';
@@ -468,9 +476,13 @@ export function selectChart(rawData: CellValue[][], prompt = ''): ChartDecision 
               }
             : undefined
         ),
-        makeCandidate('combo_dual_axis', 86, ['Combo Chart (Column + Line) compares exact segment rankings side-by-side.']),
-        makeCandidate('marimekko', 74, ['Variable-width view emphasizing revenue share alongside margin.'])
+        makeCandidate('combo_dual_axis', 86, ['Combo Chart (Column + Line) compares exact segment rankings side-by-side.'])
       );
+      if (canMarimekko) {
+        candidates.push(
+          makeCandidate('marimekko', 74, ['Variable-width view emphasizing revenue share alongside margin.'])
+        );
+      }
     } else if (wants2D) {
       message = 'part_to_whole_2d';
       branchId = 'B3-MISMATCH';
@@ -492,9 +504,13 @@ export function selectChart(rawData: CellValue[][], prompt = ''): ChartDecision 
           `Detected unit/scale mismatch: ${profile.primaryMetricCol?.name} (${profile.primaryMetricCol?.unit}) vs. ${profile.secondaryMetricCol?.name} (${profile.secondaryMetricCol?.unit}, rate not summing to 100%).`,
           'Combo Chart plots volume ($) as descending Clustered Columns (Primary Y) and Profit % as Line with Markers (Secondary Y).',
         ]),
-        makeCandidate('scatter', 88, ['1-click trade-off view: plots Sales (X) vs. Profit % (Y) with quadrant medians to spot high-margin outliers.']),
-        makeCandidate('marimekko', 76, ['Executive 2D view encoding revenue share as width and profit % as height.'])
+        makeCandidate('scatter', 88, ['1-click trade-off view: plots Sales (X) vs. Profit % (Y) with quadrant medians to spot high-margin outliers.'])
       );
+      if (canMarimekko) {
+        candidates.push(
+          makeCandidate('marimekko', 76, ['Executive 2D view encoding revenue share as width and profit % as height.'])
+        );
+      }
     }
 
     rejected.push(
