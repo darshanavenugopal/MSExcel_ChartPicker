@@ -143,22 +143,13 @@ export function parseWorkbookBuffer(buffer: ArrayBuffer, fileName: string): Impo
 }
 
 export function parsePastedTableText(text: string): CellValue[][] {
-  const cleaned = text.replace(/^\uFEFF/, '').trim();
-  if (!cleaned) {
+  const withoutBom = text.replace(/^\uFEFF/, '');
+  if (!withoutBom.trim()) {
     throw new Error('Paste at least a header row and one data row (CSV or copied directly from Excel).');
   }
 
-  // Handle tab-separated paste directly from Excel / Google Sheets
-  if (cleaned.includes('\t')) {
-    const rawRows = cleaned.split(/\r?\n/).map((line) => line.split('\t').map((cell) => cell.trim()));
-    const rows = normalizeImportedRows(rawRows);
-    if (rows.length < 2) {
-      throw new Error('Need at least 1 header row and 1 data row.');
-    }
-    return rows;
-  }
-
-  const wb = XLSX.read(cleaned, { type: 'string' });
+  // SheetJS handles RFC-4180 quoted multiline fields, quoted tabs, and leading blank header tabs natively
+  const wb = XLSX.read(withoutBom, { type: 'string' });
   const ws = wb.Sheets[wb.SheetNames[0]];
   const rawRows = XLSX.utils.sheet_to_json<CellValue[]>(ws, {
     header: 1,
