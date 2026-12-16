@@ -91,8 +91,15 @@ export function parseWorkbookBuffer(buffer: ArrayBuffer, fileName: string): Impo
   let wb: XLSX.WorkBook;
 
   if (isTextFile) {
-    const decoder = new TextDecoder('utf-8');
-    const rawText = decoder.decode(new Uint8Array(buffer)).replace(/^\uFEFF/, '');
+    const bytes = new Uint8Array(buffer);
+    let encoding = 'utf-8';
+    if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe) {
+      encoding = 'utf-16le';
+    } else if (bytes.length >= 2 && bytes[0] === 0xfe && bytes[1] === 0xff) {
+      encoding = 'utf-16be';
+    }
+    const decoder = new TextDecoder(encoding);
+    const rawText = decoder.decode(bytes).replace(/^\uFEFF/, '');
     wb = XLSX.read(rawText, { type: 'string' });
   } else {
     wb = XLSX.read(new Uint8Array(buffer), { type: 'array' });
