@@ -24,6 +24,7 @@ const US_STATES = new Set([
 
 const DATE_PATTERNS = [
   /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s\-']*\d{2,4}$/i,
+  /^\d{1,2}[-/\s](jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[-/\s]\d{2,4}$/i,
   /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*$/i,
   /^q[1-4][\s\-']*\d{2,4}$/i,
   /^fy\d{2,4}$/i,
