@@ -200,7 +200,13 @@ export function selectChart(rawData: CellValue[][], prompt = ''): ChartDecision 
   let baselineFailureReason = 'Current Excel Copilot defaults to a generic unranked vertical column chart without executive hierarchy.';
 
   // ── BRANCH 9: Bridge / Waterfall ─────────────────────────────────────────────
-  if (profile.hasBridgeStructure || intent.inferredMessage === 'bridge_variance') {
+  if (
+    profile.hasBridgeStructure ||
+    (intent.inferredMessage === 'bridge_variance' &&
+      profile.primaryCategoryCol !== null &&
+      numCols >= 1 &&
+      n >= 3)
+  ) {
     message = 'bridge_variance';
     branchId = 'B9';
     branchRule = 'Ordered Start -> +/- Drivers -> End variance structure';
@@ -218,7 +224,14 @@ export function selectChart(rawData: CellValue[][], prompt = ''): ChartDecision 
     baselineFailureReason = 'Current Copilot plots signed variance steps as disconnected vertical bars from zero, hiding the cumulative bridge.';
   }
   // ── BRANCH 10: Stage Conversion / Funnel ─────────────────────────────────────
-  else if (profile.hasFunnelStructure || intent.inferredMessage === 'stage_conversion') {
+  else if (
+    profile.hasFunnelStructure ||
+    (intent.inferredMessage === 'stage_conversion' &&
+      profile.primaryCategoryCol !== null &&
+      numCols === 1 &&
+      n >= 3 &&
+      !profile.primaryMetricCol?.hasNegatives)
+  ) {
     message = 'stage_conversion';
     branchId = 'B10';
     branchRule = 'Ordered pipeline stages with monotonically decreasing counts';
@@ -235,7 +248,7 @@ export function selectChart(rawData: CellValue[][], prompt = ''): ChartDecision 
     baselineFailureReason = 'Current Copilot renders sequential conversion stages as a generic bar chart without stage-to-stage drop-off cues.';
   }
   // ── BRANCH 15: Geospatial ────────────────────────────────────────────────────
-  else if (hasGeo || intent.inferredMessage === 'geospatial') {
+  else if (hasGeo) {
     message = 'geospatial';
     branchId = 'B15';
     branchRule = 'Recognized geographic entities (US states / regions) + numeric metric';
@@ -252,7 +265,13 @@ export function selectChart(rawData: CellValue[][], prompt = ''): ChartDecision 
     baselineFailureReason = 'Current Copilot defaults to a crowded vertical bar chart with rotated state labels instead of a native Filled Map.';
   }
   // ── BRANCH 2: Hierarchical Part-to-Whole ─────────────────────────────────────
-  else if (profile.hasHierarchy || intent.inferredMessage === 'part_to_whole_hierarchy') {
+  else if (
+    profile.hasHierarchy ||
+    (intent.inferredMessage === 'part_to_whole_hierarchy' &&
+      profile.categoricalCols.length >= 2 &&
+      numCols >= 1 &&
+      !profile.primaryMetricCol?.hasNegatives)
+  ) {
     message = 'part_to_whole_hierarchy';
     branchId = 'B2';
     branchRule = '2+ nested categorical dimensions + positive additive metric';
@@ -385,7 +404,12 @@ export function selectChart(rawData: CellValue[][], prompt = ''): ChartDecision 
     }
   }
   // ── BRANCH 8: Before vs. After (2-Period Shift) ──────────────────────────────
-  else if (profile.hasTwoPeriodColumns || intent.inferredMessage === 'before_after_shift') {
+  else if (
+    profile.hasTwoPeriodColumns ||
+    (intent.inferredMessage === 'before_after_shift' &&
+      profile.primaryCategoryCol !== null &&
+      numCols >= 2)
+  ) {
     message = 'before_after_shift';
     branchId = 'B8';
     branchRule = '1 category (n <= 10) + exactly 2 time-period columns';
