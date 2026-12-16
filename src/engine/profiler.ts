@@ -22,10 +22,13 @@ const US_STATES = new Set([
   'tx', 'ut', 'vt', 'va', 'wa', 'wv', 'wi', 'wy', 'dc',
 ]);
 
+const MONTH_TOKEN =
+  '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
+
 const DATE_PATTERNS = [
-  /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[\s\-']*\d{2,4}$/i,
-  /^\d{1,2}[-/\s](jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[-/\s]\d{2,4}$/i,
-  /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*$/i,
+  new RegExp(`^${MONTH_TOKEN}[\\s\\-']*\\d{2,4}$`, 'i'),
+  new RegExp(`^\\d{1,2}[-/\\s]${MONTH_TOKEN}[-/\\s]\\d{2,4}$`, 'i'),
+  new RegExp(`^${MONTH_TOKEN}$`, 'i'),
   /^q[1-4][\s\-']*\d{2,4}$/i,
   /^fy\d{2,4}$/i,
   /^\d{4}-\d{2}(-\d{2})?$/,
