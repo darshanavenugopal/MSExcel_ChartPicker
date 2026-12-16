@@ -220,8 +220,31 @@ export function profileSheet(rawData: CellValue[][]): DataProfile {
       kind = 'geo';
     }
 
+    // Normalize mixed K/M/B scale suffixes in the same column to a single canonical scale
+    const SCALE_MULT: Record<string, number> = { '': 1, K: 1e3, M: 1e6, B: 1e9 };
+    const SCALE_ORDER = ['', 'K', 'M', 'B'];
+    const distinctScales = new Set(validParsed.map((p) => p.scaleSuffix || ''));
+    let canonicalScale: string | undefined = validParsed.find((p) => p.scaleSuffix)?.scaleSuffix;
+    if (distinctScales.size > 1) {
+      let maxRank = 0;
+      for (const sc of distinctScales) {
+        const rank = SCALE_ORDER.indexOf(sc);
+        if (rank > maxRank) maxRank = rank;
+      }
+      canonicalScale = SCALE_ORDER[maxRank] || undefined;
+    }
+    const targetDivisor = SCALE_MULT[canonicalScale || ''] || 1;
+
     // Keep numericValues row-aligned with rows/labels (NaN for blank cells)
-    const numericValues = kind === 'numeric' ? parsed.map((p) => (p ? p.value : Number.NaN)) : [];
+    const numericValues =
+      kind === 'numeric'
+        ? parsed.map((p) => {
+            if (!p) return Number.NaN;
+            if (distinctScales.size <= 1) return p.value;
+            const mult = SCALE_MULT[p.scaleSuffix || ''] || 1;
+            return (p.value * mult) / targetDivisor;
+          })
+        : [];
     const validNumbers = numericValues.filter((v) => !Number.isNaN(v));
     const sum = validNumbers.reduce((a, b) => a + b, 0);
     const mean = validNumbers.length > 0 ? sum / validNumbers.length : 0;
@@ -242,10 +265,9 @@ export function profileSheet(rawData: CellValue[][]): DataProfile {
     }
 
     const firstCurrency = validParsed.find((p) => p.currencySymbol)?.currencySymbol;
-    const firstScale = validParsed.find((p) => p.scaleSuffix)?.scaleSuffix;
     const unitInfo =
       kind === 'numeric'
-        ? inferUnitFromHeader(name, validParsed.map((p) => p.unitHint), firstCurrency, firstScale)
+        ? inferUnitFromHeader(name, validParsed.map((p) => p.unitHint), firstCurrency, canonicalScale)
         : { unit: 'raw' as NumericUnit, looksLikeRate: false };
 
     const looksLikeNormalizedScore =
