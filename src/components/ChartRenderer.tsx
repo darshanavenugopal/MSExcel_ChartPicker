@@ -201,8 +201,12 @@ function buildEChartsOption(
 
   // 3. HORIZONTAL BAR
   if (chartType === 'horizontal_bar') {
-    const order = labels.map((label, i) => ({ label, idx: i, primary: vals1[i] ?? 0 }));
-    order.sort((a, b) => a.primary - b.primary); // ascending so top is at top of Y axis
+    const order = labels.map((label, i) => ({ label, idx: i, primary: vals1[i] ?? Number.NaN }));
+    order.sort((a, b) => {
+      const av = Number.isNaN(a.primary) ? -Infinity : a.primary;
+      const bv = Number.isNaN(b.primary) ? -Infinity : b.primary;
+      return av - bv;
+    }); // ascending so top is at top of Y axis
     const multiSeries = profile.numericCols.length > 1;
     return {
       textStyle,
@@ -736,9 +740,13 @@ function buildEChartsOption(
   }
 
   // DEFAULT: CLUSTERED COLUMN (sorted in McKinsey mode; supports multiple comparison metrics)
-  const order = labels.map((label, i) => ({ label, idx: i, primary: vals1[i] ?? 0 }));
+  const order = labels.map((label, i) => ({ label, idx: i, primary: vals1[i] ?? Number.NaN }));
   if (mckinseyMode && profile.dateCols.length === 0) {
-    order.sort((a, b) => b.primary - a.primary);
+    order.sort((a, b) => {
+      const av = Number.isNaN(a.primary) ? -Infinity : a.primary;
+      const bv = Number.isNaN(b.primary) ? -Infinity : b.primary;
+      return bv - av;
+    });
   }
   const multiSeries = profile.numericCols.length > 1;
   return {
