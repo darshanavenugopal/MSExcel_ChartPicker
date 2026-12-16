@@ -228,8 +228,14 @@ export function profileSheet(rawData: CellValue[][]): DataProfile {
     // Normalize mixed K/M/B scale suffixes in the same column to a single canonical scale
     const SCALE_MULT: Record<string, number> = { '': 1, K: 1e3, M: 1e6, B: 1e9 };
     const SCALE_ORDER = ['', 'K', 'M', 'B'];
-    const distinctScales = new Set(validParsed.map((p) => p.scaleSuffix || ''));
-    let canonicalScale: string | undefined = validParsed.find((p) => p.scaleSuffix)?.scaleSuffix;
+    let headerScale = '';
+    if (/\(\$m\)|\(\$mm\)|\bm\b/i.test(name)) headerScale = 'M';
+    else if (/\(\$k\)|\bk\b/i.test(name)) headerScale = 'K';
+    else if (/\(\$b\)|\bb\b/i.test(name)) headerScale = 'B';
+
+    const distinctScales = new Set(validParsed.map((p) => p.scaleSuffix || headerScale));
+    let canonicalScale: string | undefined =
+      validParsed.find((p) => p.scaleSuffix)?.scaleSuffix || headerScale || undefined;
     if (distinctScales.size > 1) {
       let maxRank = 0;
       for (const sc of distinctScales) {
@@ -246,7 +252,7 @@ export function profileSheet(rawData: CellValue[][]): DataProfile {
         ? parsed.map((p) => {
             if (!p) return Number.NaN;
             if (distinctScales.size <= 1) return p.value;
-            const mult = SCALE_MULT[p.scaleSuffix || ''] || 1;
+            const mult = SCALE_MULT[p.scaleSuffix || headerScale] || 1;
             return (p.value * mult) / targetDivisor;
           })
         : [];
