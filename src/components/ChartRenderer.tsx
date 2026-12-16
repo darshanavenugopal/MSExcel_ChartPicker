@@ -115,11 +115,15 @@ function buildEChartsOption(
   if (chartType === 'combo_dual_axis' && m1 && m2) {
     const rows = labels.map((label, i) => ({
       label,
-      v1: vals1[i] || 0,
-      v2: vals2[i] || 0,
+      v1: vals1[i] ?? Number.NaN,
+      v2: vals2[i] ?? Number.NaN,
     }));
     if (profile.dateCols.length === 0) {
-      rows.sort((a, b) => b.v1 - a.v1);
+      rows.sort((a, b) => {
+        const av = Number.isNaN(a.v1) ? -Infinity : a.v1;
+        const bv = Number.isNaN(b.v1) ? -Infinity : b.v1;
+        return bv - av;
+      });
     }
     return {
       textStyle,
@@ -158,7 +162,7 @@ function buildEChartsOption(
           type: 'bar',
           barMaxWidth: 42,
           data: rows.map((r) => ({
-            value: r.v1,
+            value: Number.isNaN(r.v1) ? null : r.v1,
             itemStyle: {
               color: mckinseyMode
                 ? r.label === focalLabel
@@ -173,7 +177,8 @@ function buildEChartsOption(
             position: 'top',
             fontSize: 10,
             color: '#334155',
-            formatter: (p: { value: unknown }) => formatMetricValue(Number(p.value), m1),
+            formatter: (p: { value: unknown }) =>
+              p.value === null || p.value === undefined ? '' : formatMetricValue(Number(p.value), m1),
           },
         },
         {
@@ -184,7 +189,7 @@ function buildEChartsOption(
           symbolSize: 9,
           lineStyle: { width: 2.5, color: mckinseyMode ? MCKINSEY_EXCEL_GREEN : OFFICE_COLORS[1] },
           itemStyle: { color: mckinseyMode ? MCKINSEY_EXCEL_GREEN : OFFICE_COLORS[1] },
-          data: rows.map((r) => r.v2),
+          data: rows.map((r) => (Number.isNaN(r.v2) ? null : r.v2)),
           label: {
             show: true,
             position: 'top',
@@ -192,7 +197,8 @@ function buildEChartsOption(
             fontSize: 10.5,
             fontWeight: 700,
             color: mckinseyMode ? '#0F5132' : '#9A3412',
-            formatter: (p: { value: unknown }) => formatMetricValue(Number(p.value), m2),
+            formatter: (p: { value: unknown }) =>
+              p.value === null || p.value === undefined ? '' : formatMetricValue(Number(p.value), m2),
           },
         },
       ],

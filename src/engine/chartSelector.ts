@@ -699,7 +699,7 @@ export function selectChart(rawData: CellValue[][], prompt = ''): ChartDecision 
           'G-SUM-DONUT'
         )
       );
-      baselineFailureReason = 'Naive skills see "%" in the header and wrongly suggest a Pie chart even though multi-select responses sum to 164%.';
+      baselineFailureReason = `Naive skills see "%" in the header and wrongly suggest a Pie chart even though multi-select responses sum to ${Math.round(profile.primaryMetricCol?.sum ?? 0)}%.`;
     } else {
       rejected.push(
         makeRejection('pie', 'Independent metrics do not form a meaningful part-to-whole 100% total.', 'G-NONSHARE-PIE')
