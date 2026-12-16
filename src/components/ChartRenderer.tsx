@@ -278,15 +278,16 @@ function buildEChartsOption(
 
   // 4. LINE CHART
   if (chartType === 'line') {
+    const xLabels = profile.dateCols[0]?.rawValues || labels;
     return {
       textStyle,
       tooltip: baseTooltip,
       grid: { left: 54, right: 28, top: 28, bottom: 44 },
       xAxis: {
         type: 'category',
-        data: labels,
+        data: xLabels,
         axisLine: { lineStyle: { color: '#CBD5E1' } },
-        axisLabel: { color: '#475569', fontSize: 10, rotate: labels.length > 10 ? 30 : 0 },
+        axisLabel: { color: '#475569', fontSize: 10, rotate: xLabels.length > 10 ? 30 : 0 },
       },
       yAxis: {
         type: 'value',
@@ -318,12 +319,13 @@ function buildEChartsOption(
 
   // 5. STACKED AREA
   if (chartType === 'stacked_area') {
+    const xLabels = profile.dateCols[0]?.rawValues || labels;
     return {
       textStyle,
       tooltip: baseTooltip,
       legend: { top: 0, right: 12, textStyle: { fontSize: 11 } },
       grid: { left: 52, right: 24, top: 36, bottom: 36 },
-      xAxis: { type: 'category', boundaryGap: false, data: labels, axisLabel: { fontSize: 10.5 } },
+      xAxis: { type: 'category', boundaryGap: false, data: xLabels, axisLabel: { fontSize: 10.5 } },
       yAxis: { type: 'value', splitLine: { lineStyle: { color: '#F1F5F9' } } },
       series: profile.numericCols.map((col, idx) => ({
         name: col.name,
