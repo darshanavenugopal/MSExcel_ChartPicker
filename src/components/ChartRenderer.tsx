@@ -335,7 +335,15 @@ function buildEChartsOption(
     const totalData: (number | string)[] = [];
     let running = 0;
 
-    vals1.forEach((v, i) => {
+    vals1.forEach((rawV, i) => {
+      if (Number.isNaN(rawV)) {
+        baseData.push(running);
+        posData.push('-');
+        negData.push('-');
+        totalData.push('-');
+        return;
+      }
+      const v = rawV;
       if (i === 0) {
         baseData.push(0);
         totalData.push(v);
