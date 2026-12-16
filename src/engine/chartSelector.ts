@@ -569,17 +569,35 @@ export function selectChart(rawData: CellValue[][], prompt = ''): ChartDecision 
     branchId = 'B3';
     if (!profile.has2DCompositionMatrix && numCols >= 2) {
       const metricNames = profile.numericCols.map((c) => c.name).join(' & ');
-      branchRule = 'Multi-metric % distribution across segments in the same chart';
-      candidates.push(
-        makeCandidate('stacked_bar_100', 95, [
-          `Computes each segment's % share across ${metricNames} side-by-side in one normalized 100% chart.`,
-          'Native Excel 100% Stacked Bar makes it easy to spot segments that contribute a disproportionate share of profit vs. sales.',
-        ]),
-        makeCandidate('marimekko', 88, [
-          `Encodes segment share of ${profile.primaryMetricCol?.name || 'primary metric'} and secondary composition in one 2D chart.`,
-        ]),
-        makeCandidate('clustered_column', 80, ['Clustered Column shows exact absolute values side-by-side instead of % shares.'])
-      );
+      const hasAnyNegatives = profile.numericCols.some((c) => c.hasNegatives);
+      if (hasAnyNegatives) {
+        branchRule = 'Multi-metric comparison with negative values -> Clustered Column (blocks 100% Stacked)';
+        candidates.push(
+          makeCandidate('clustered_column', 94, [
+            `Detected negative values across ${metricNames}; Clustered Column preserves exact positive and loss-making values accurately.`,
+          ]),
+          makeCandidate('horizontal_bar', 82, ['Horizontal Bar clearly compares signed values across segments.'])
+        );
+        rejected.push(
+          makeRejection(
+            'stacked_bar_100',
+            '100% Stacked Bar cannot accurately represent negative / loss-making values as part-to-whole % shares.',
+            'G-NEG-100'
+          )
+        );
+      } else {
+        branchRule = 'Multi-metric % distribution across segments in the same chart';
+        candidates.push(
+          makeCandidate('stacked_bar_100', 95, [
+            `Computes each segment's % share across ${metricNames} side-by-side in one normalized 100% chart.`,
+            'Native Excel 100% Stacked Bar makes it easy to spot segments that contribute a disproportionate share of profit vs. sales.',
+          ]),
+          makeCandidate('marimekko', 88, [
+            `Encodes segment share of ${profile.primaryMetricCol?.name || 'primary metric'} and secondary composition in one 2D chart.`,
+          ]),
+          makeCandidate('clustered_column', 80, ['Clustered Column shows exact absolute values side-by-side instead of % shares.'])
+        );
+      }
     } else {
       branchRule = '2 categorical dimensions (rows x sub-segment columns) comparing composition & total size';
       candidates.push(
@@ -729,18 +747,24 @@ export function selectChart(rawData: CellValue[][], prompt = ''): ChartDecision 
   // Honor explicit user chart-modification requests unless blocked by a guardrail
   if (intent.explicitChartHint) {
     const requested = intent.explicitChartHint;
-    const isBlocked = rejected.some((r) => r.chartType === requested);
+    const isBlocked = rejected.some(
+      (r) =>
+        r.chartType === requested ||
+        (requested === 'donut' && r.chartType === 'pie') ||
+        (requested === 'pie' && r.chartType === 'donut')
+    );
+    const hasAnyNegatives = profile.numericCols.some((c) => c.hasNegatives);
     const structurallyOk =
       (requested === 'horizontal_bar' && numCols >= 1) ||
       (requested === 'clustered_column' && numCols >= 1) ||
       (requested === 'stacked_column' && numCols >= 2 && !profile.hasUnitMismatch) ||
-      (requested === 'stacked_bar_100' && numCols >= 2 && !profile.hasUnitMismatch) ||
+      (requested === 'stacked_bar_100' && numCols >= 2 && !profile.hasUnitMismatch && !hasAnyNegatives) ||
       (requested === 'line' && numCols >= 1 && !profile.hasUnitMismatch) ||
       (requested === 'stacked_area' && numCols >= 2 && !profile.hasUnitMismatch) ||
       (requested === 'combo_dual_axis' && numCols >= 2) ||
       (requested === 'scatter' && numCols >= 2) ||
       (requested === 'bubble' && numCols >= 3) ||
-      (requested === 'marimekko' && numCols >= 2) ||
+      (requested === 'marimekko' && numCols >= 2 && profile.primaryCategoryCol !== null) ||
       ((requested === 'donut' || requested === 'pie') &&
         numCols === 1 &&
         n >= 2 &&
