@@ -131,9 +131,9 @@ function promptMatchScore(promptLower: string, header: string): number {
 }
 
 function headerUnitScale(header: string): number {
-  const m = header.match(/\((?:[^)]*?)([$€£¥]\s*)?(k|m|b)\b[^)]*\)/i);
+  const m = header.match(/\((?:[^)]*?)(?:[$€£¥]\s*|\b)(k|m|b)\b[^)]*\)/i);
   if (!m) return 1;
-  const suffix = m[2].toUpperCase();
+  const suffix = m[1].toUpperCase();
   if (suffix === 'K') return 1e3;
   if (suffix === 'M') return 1e6;
   if (suffix === 'B') return 1e9;
@@ -230,8 +230,10 @@ export function projectSheetForPrompt(rawData: CellValue[][], prompt: string): C
 
   const groups = new Map<string, { sums: number[]; counts: number[] }>();
   for (const r of dataRows) {
-    const key = String(r[catIdx] ?? '').trim();
-    if (!key) continue;
+    const rawKey = String(r[catIdx] ?? '').trim();
+    const hasNumeric = matchedNum.some((colIdx, mIdx) => !Number.isNaN(parseSimpleNumber(r[colIdx], colScales[mIdx])));
+    if (!rawKey && !hasNumeric) continue;
+    const key = rawKey || '(Unassigned)';
     let entry = groups.get(key);
     if (!entry) {
       entry = {
@@ -259,7 +261,7 @@ export function projectSheetForPrompt(rawData: CellValue[][], prompt: string): C
       } else if (isPercentCol[mIdx]) {
         row.push(`${(entry.sums[mIdx] / cnt).toFixed(1)}%`);
       } else {
-        row.push(Number(entry.sums[mIdx].toFixed(2)));
+        row.push(Number(entry.sums[mIdx].toPrecision(12)));
       }
     });
     outRows.push(row);
