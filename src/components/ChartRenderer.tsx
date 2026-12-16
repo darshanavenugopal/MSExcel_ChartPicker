@@ -748,7 +748,17 @@ export const ChartRenderer: React.FC<ChartRendererProps> = ({
     (chartType === 'marimekko' || chartType === 'slopegraph' || chartType === 'filled_map');
 
   useEffect(() => {
-    if (isCustomSvg || !containerRef.current) return;
+    if (isCustomSvg || !containerRef.current) {
+      if (chartInstanceRef.current) {
+        chartInstanceRef.current.dispose();
+        chartInstanceRef.current = null;
+      }
+      return;
+    }
+    if (chartInstanceRef.current && chartInstanceRef.current.getDom() !== containerRef.current) {
+      chartInstanceRef.current.dispose();
+      chartInstanceRef.current = null;
+    }
     if (!chartInstanceRef.current) {
       chartInstanceRef.current = echarts.init(containerRef.current);
     }
