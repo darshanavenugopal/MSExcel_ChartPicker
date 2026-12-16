@@ -63,6 +63,14 @@ describe('fileImporter', () => {
     expect(selectChart(rows).primary.chartType).toBe('donut');
   });
 
+  it('parses tab-separated paste directly from Excel without splitting $1,234,567 or rewriting 1-2 as dates', () => {
+    const tsv = 'SKU\tRevenue\n1-2\t$1,234,567\n1-3\t$2,345,678\n1-4\t$987,654';
+    const rows = parsePastedTableText(tsv);
+    expect(rows).toHaveLength(4);
+    expect(rows[1]).toEqual(['1-2', '$1,234,567']);
+    expect(rows[2]).toEqual(['1-3', '$2,345,678']);
+  });
+
   it('throws a clear error on empty workbooks instead of failing silently', () => {
     const buf = new TextEncoder().encode('OnlyHeader\n').buffer;
     expect(() => parseWorkbookBuffer(buf, 'empty.csv')).toThrow(/No chartable table found/);

@@ -148,8 +148,16 @@ export function parsePastedTableText(text: string): CellValue[][] {
     throw new Error('Paste at least a header row and one data row (CSV or copied directly from Excel).');
   }
 
-  // SheetJS handles RFC-4180 quoted multiline fields, quoted tabs, and leading blank header tabs natively
-  const wb = XLSX.read(withoutBom, { type: 'string' });
+  // Detect tab-delimited Excel paste by checking for unquoted tabs on the first non-empty line
+  const firstLine = withoutBom.split(/\r?\n/).find((l) => l.trim().length > 0) || '';
+  const hasUnquotedTab = firstLine.replace(/"[^"]*"/g, '').includes('\t');
+
+  // raw: true prevents SheetJS from rewriting product codes like "1-2" into dates or "=..." into empty formulas
+  const wb = XLSX.read(withoutBom, {
+    type: 'string',
+    raw: true,
+    ...(hasUnquotedTab ? { FS: '\t' } : {}),
+  });
   const ws = wb.Sheets[wb.SheetNames[0]];
   const rawRows = XLSX.utils.sheet_to_json<CellValue[]>(ws, {
     header: 1,
