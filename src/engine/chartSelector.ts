@@ -747,11 +747,12 @@ export function selectChart(rawData: CellValue[][], prompt = ''): ChartDecision 
   // Honor explicit user chart-modification requests unless blocked by a guardrail
   if (intent.explicitChartHint) {
     const requested = intent.explicitChartHint;
+    const alreadyCandidate = candidates.some((c) => c.chartType === requested);
     const isBlocked = rejected.some(
       (r) =>
         r.chartType === requested ||
-        (requested === 'donut' && r.chartType === 'pie') ||
-        (requested === 'pie' && r.chartType === 'donut')
+        (!alreadyCandidate && requested === 'donut' && r.chartType === 'pie') ||
+        (!alreadyCandidate && requested === 'pie' && r.chartType === 'donut')
     );
     const hasAnyNegatives = profile.numericCols.some((c) => c.hasNegatives);
     const structurallyOk =
