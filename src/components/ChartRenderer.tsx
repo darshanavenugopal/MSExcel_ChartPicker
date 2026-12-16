@@ -201,49 +201,68 @@ function buildEChartsOption(
 
   // 3. HORIZONTAL BAR
   if (chartType === 'horizontal_bar') {
-    const rows = labels.map((label, i) => ({ label, value: vals1[i] || 0 }));
-    rows.sort((a, b) => a.value - b.value); // ascending so top is at top of Y axis
+    const order = labels.map((label, i) => ({ label, idx: i, primary: vals1[i] ?? 0 }));
+    order.sort((a, b) => a.primary - b.primary); // ascending so top is at top of Y axis
+    const multiSeries = profile.numericCols.length > 1;
     return {
       textStyle,
       tooltip: baseTooltip,
-      grid: { left: 135, right: 56, top: 18, bottom: 24 },
+      legend: multiSeries ? { top: 0, right: 12, textStyle: { fontSize: 11 } } : undefined,
+      grid: { left: 135, right: 56, top: multiSeries ? 34 : 18, bottom: 24 },
       xAxis: {
         type: 'value',
-        show: !mckinseyMode,
-        splitLine: { show: !mckinseyMode, lineStyle: { color: '#F1F5F9' } },
+        show: !mckinseyMode || multiSeries,
+        splitLine: { show: !mckinseyMode || multiSeries, lineStyle: { color: '#F1F5F9' } },
       },
       yAxis: {
         type: 'category',
-        data: rows.map((r) => r.label),
+        data: order.map((r) => r.label),
         axisLine: { lineStyle: { color: '#CBD5E1' } },
         axisTick: { show: false },
         axisLabel: { color: '#1E293B', fontSize: 11 },
       },
-      series: [
-        {
-          type: 'bar',
-          barMaxWidth: 22,
-          data: rows.map((r) => ({
-            value: r.value,
+      series: multiSeries
+        ? profile.numericCols.map((col, sIdx) => ({
+            name: col.name,
+            type: 'bar' as const,
+            barMaxWidth: 16,
             itemStyle: {
               color: mckinseyMode
-                ? r.label === focalLabel
-                  ? MCKINSEY_ACCENT
-                  : MCKINSEY_MUTED
-                : OFFICE_COLORS[0],
+                ? MCKINSEY_SERIES[sIdx % MCKINSEY_SERIES.length]
+                : OFFICE_COLORS[sIdx % OFFICE_COLORS.length],
               borderRadius: [0, 3, 3, 0],
             },
-          })),
-          label: {
-            show: true,
-            position: 'right',
-            fontSize: 10.5,
-            fontWeight: 600,
-            color: '#1E293B',
-            formatter: (p: { value: unknown }) => formatMetricValue(Number(p.value), m1),
-          },
-        },
-      ],
+            data: order.map((r) => {
+              const v = col.numericValues[r.idx];
+              return Number.isNaN(v) ? null : v;
+            }),
+          }))
+        : [
+            {
+              type: 'bar',
+              barMaxWidth: 22,
+              data: order.map((r) => ({
+                value: Number.isNaN(r.primary) ? null : r.primary,
+                itemStyle: {
+                  color: mckinseyMode
+                    ? r.label === focalLabel
+                      ? MCKINSEY_ACCENT
+                      : MCKINSEY_MUTED
+                    : OFFICE_COLORS[0],
+                  borderRadius: [0, 3, 3, 0],
+                },
+              })),
+              label: {
+                show: true,
+                position: 'right',
+                fontSize: 10.5,
+                fontWeight: 600,
+                color: '#1E293B',
+                formatter: (p: { value: unknown }) =>
+                  p.value === null || p.value === undefined ? '' : formatMetricValue(Number(p.value), m1),
+              },
+            },
+          ],
     };
   }
 
@@ -699,38 +718,57 @@ function buildEChartsOption(
     };
   }
 
-  // DEFAULT: CLUSTERED COLUMN (sorted in McKinsey mode)
-  const rows = labels.map((label, i) => ({ label, value: vals1[i] || 0 }));
+  // DEFAULT: CLUSTERED COLUMN (sorted in McKinsey mode; supports multiple comparison metrics)
+  const order = labels.map((label, i) => ({ label, idx: i, primary: vals1[i] ?? 0 }));
   if (mckinseyMode && profile.dateCols.length === 0) {
-    rows.sort((a, b) => b.value - a.value);
+    order.sort((a, b) => b.primary - a.primary);
   }
+  const multiSeries = profile.numericCols.length > 1;
   return {
     textStyle,
     tooltip: baseTooltip,
-    grid: { left: 52, right: 20, top: 26, bottom: 42 },
-    xAxis: { type: 'category', data: rows.map((r) => r.label), axisLabel: { fontSize: 10.5 } },
+    legend: multiSeries ? { top: 0, right: 12, textStyle: { fontSize: 11 } } : undefined,
+    grid: { left: 52, right: 20, top: multiSeries ? 36 : 26, bottom: 42 },
+    xAxis: { type: 'category', data: order.map((r) => r.label), axisLabel: { fontSize: 10.5 } },
     yAxis: { type: 'value', splitLine: { lineStyle: { color: '#F1F5F9' } } },
-    series: [
-      {
-        name: m1?.name || 'Value',
-        type: 'bar',
-        barMaxWidth: 40,
-        data: rows.map((r) => ({
-          value: r.value,
+    series: multiSeries
+      ? profile.numericCols.map((col, sIdx) => ({
+          name: col.name,
+          type: 'bar' as const,
+          barMaxWidth: 28,
           itemStyle: {
-            color: mckinseyMode ? (r.label === focalLabel ? MCKINSEY_ACCENT : MCKINSEY_MUTED) : OFFICE_COLORS[0],
+            color: mckinseyMode
+              ? MCKINSEY_SERIES[sIdx % MCKINSEY_SERIES.length]
+              : OFFICE_COLORS[sIdx % OFFICE_COLORS.length],
             borderRadius: [3, 3, 0, 0],
           },
-        })),
-        label: {
-          show: true,
-          position: 'top',
-          fontSize: 10.5,
-          fontWeight: 600,
-          formatter: (p: { value: unknown }) => formatMetricValue(Number(p.value), m1),
-        },
-      },
-    ],
+          data: order.map((r) => {
+            const v = col.numericValues[r.idx];
+            return Number.isNaN(v) ? null : v;
+          }),
+        }))
+      : [
+          {
+            name: m1?.name || 'Value',
+            type: 'bar',
+            barMaxWidth: 40,
+            data: order.map((r) => ({
+              value: Number.isNaN(r.primary) ? null : r.primary,
+              itemStyle: {
+                color: mckinseyMode ? (r.label === focalLabel ? MCKINSEY_ACCENT : MCKINSEY_MUTED) : OFFICE_COLORS[0],
+                borderRadius: [3, 3, 0, 0],
+              },
+            })),
+            label: {
+              show: true,
+              position: 'top',
+              fontSize: 10.5,
+              fontWeight: 600,
+              formatter: (p: { value: unknown }) =>
+                p.value === null || p.value === undefined ? '' : formatMetricValue(Number(p.value), m1),
+            },
+          },
+        ],
   };
 }
 
