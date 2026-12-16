@@ -126,8 +126,16 @@ export const App: React.FC = () => {
 
   const handleSelectImportedSheet = (idx: number) => {
     if (!importedSheets || !importedSheets[idx]) return;
+    if (idx === activeImportedIdx) {
+      setRibbonView('sheet');
+      return;
+    }
+    const updatedSheets = importedSheets.map((sh, i) =>
+      i === activeImportedIdx ? { ...sh, rows: sheetData.map((r) => [...r]) } : sh
+    );
+    setImportedSheets(updatedSheets);
     setActiveImportedIdx(idx);
-    setSheetData(importedSheets[idx].rows.map((r) => [...r]));
+    setSheetData(updatedSheets[idx].rows.map((r) => [...r]));
     setActiveChartOverride(null);
     setSelectedCell({ row: 1, col: 1 });
     setRibbonView('sheet');
