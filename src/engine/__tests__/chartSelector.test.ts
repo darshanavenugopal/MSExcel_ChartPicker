@@ -71,3 +71,68 @@ describe('Guardrail Critic & Fact Verifier', () => {
     expect(check.ungroundedTokens).toContain('99');
   });
 });
+
+describe('Regression Edge Cases (Review Fixes)', () => {
+  it('preserves row alignment when a metric column has blank cells', () => {
+    const data = [
+      ['Segment', 'Revenue ($M)'],
+      ['Alpha', '$10M'],
+      ['Beta', ''],
+      ['Gamma', '$50M'],
+    ];
+    const decision = selectChart(data);
+    expect(decision.profile.facts.topLabel).toBe('Gamma');
+    expect(decision.profile.facts.topValue).toBe(50);
+    expect(decision.profile.primaryMetricCol?.numericValues).toHaveLength(3);
+    expect(Number.isNaN(decision.profile.primaryMetricCol?.numericValues[1] ?? 0)).toBe(true);
+  });
+
+  it('normalizes mixed K and M currency scales before ranking', () => {
+    const data = [
+      ['Segment', 'Revenue'],
+      ['SMB', '$900K'],
+      ['Enterprise', '$2M'],
+      ['Startup', '$450K'],
+    ];
+    const decision = selectChart(data);
+    expect(decision.profile.facts.topLabel).toBe('Enterprise');
+    expect(decision.profile.facts.topValueFormatted).toBe('$2M');
+  });
+
+  it('does not misclassify year-like numeric counts (2015, 2020, 2030) as dates', () => {
+    const data = [
+      ['Region', 'Orders'],
+      ['North', 2015],
+      ['South', 2020],
+      ['West', 2030],
+    ];
+    const decision = selectChart(data);
+    expect(decision.profile.dateCols).toHaveLength(0);
+    expect(decision.profile.numericCols).toHaveLength(1);
+    expect(decision.profile.facts.topLabel).toBe('West');
+  });
+
+  it('does not bypass prerequisites for slopegraph or map prompts on incompatible data', () => {
+    const oneMetric = [
+      ['Segment', 'Revenue ($M)'],
+      ['A', '$10M'],
+      ['B', '$20M'],
+      ['C', '$30M'],
+    ];
+    expect(selectChart(oneMetric, 'Show before and after slopegraph').primary.chartType).not.toBe('slopegraph');
+    expect(selectChart(oneMetric, 'Show as a filled map').primary.chartType).not.toBe('filled_map');
+  });
+
+  it('credits separate leaders accurately in dual-axis action titles', () => {
+    const data = [
+      ['Segment', 'Sales ($M)', 'Profit Margin (%)'],
+      ['Enterprise', '$42M', '15%'],
+      ['Public Sector', '$12M', '28%'],
+      ['Consumer', '$18M', '6%'],
+    ];
+    const decision = selectChart(data, 'Show sales and profit % by segment');
+    expect(decision.synthesis.actionTitle).toContain('Enterprise leads Sales ($M) ($42M)');
+    expect(decision.synthesis.actionTitle).toContain('Public Sector leads Profit Margin (%) (28%)');
+    expect(decision.synthesis.factVerification.verified).toBe(true);
+  });
+});
