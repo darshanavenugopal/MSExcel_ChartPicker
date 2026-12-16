@@ -182,7 +182,7 @@ function inferUnitFromHeader(header: string, cellHints: (NumericUnit | null)[], 
 function isDateColumn(header: string, rawValues: string[]): boolean {
   if (rawValues.length === 0) return false;
   const h = header.toLowerCase();
-  const headerSuggestsDate = /^(date|month|quarter|year|period|week|day|time|fy)\b/i.test(h);
+  const headerSuggestsDate = /\b(date|month|quarter|year|period|week|day|time|fy)\b/i.test(h);
   const matchCount = rawValues.filter(
     (v) =>
       DATE_PATTERNS.some((p) => p.test(v.trim())) ||
