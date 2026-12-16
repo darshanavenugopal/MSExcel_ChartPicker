@@ -577,11 +577,20 @@ function buildEChartsOption(
   // 11. SCATTER & BUBBLE
   if ((chartType === 'scatter' || chartType === 'bubble') && m1 && m2) {
     const m3 = profile.numericCols[2];
-    const maxSize = m3 ? Math.max(...m3.numericValues, 1) : 1;
-    const points = labels.map((lbl, i) => ({
-      name: lbl,
-      value: [vals1[i] || 0, vals2[i] || 0, m3 ? m3.numericValues[i] || 10 : 18],
-    }));
+    const validSizes = m3 ? m3.numericValues.filter((v) => !Number.isNaN(v)) : [];
+    const maxSize = validSizes.length > 0 ? Math.max(...validSizes, 1) : 1;
+    const points = labels
+      .map((lbl, i) => ({
+        name: lbl,
+        x: vals1[i],
+        y: vals2[i],
+        z: m3 ? m3.numericValues[i] : 18,
+      }))
+      .filter((p) => !Number.isNaN(p.x) && !Number.isNaN(p.y))
+      .map((p) => ({
+        name: p.name,
+        value: [p.x, p.y, Number.isNaN(p.z) ? 10 : p.z],
+      }));
 
     return {
       textStyle,
