@@ -338,11 +338,21 @@ export function profileSheet(rawData: CellValue[][]): DataProfile {
   let hasUnitMismatch = false;
   if (primaryMetricCol && secondaryMetricCol) {
     const differentUnits = primaryMetricCol.unit !== secondaryMetricCol.unit;
+    const differentCurrencyScale =
+      primaryMetricCol.unit === 'currency' &&
+      secondaryMetricCol.unit === 'currency' &&
+      (primaryMetricCol.scaleSuffix || '') !== (secondaryMetricCol.scaleSuffix || '');
     const scaleRatio =
       Math.max(Math.abs(primaryMetricCol.max), 0.0001) /
       Math.max(Math.abs(secondaryMetricCol.max), 0.0001);
     const extremeScaleGap = scaleRatio > 15 || scaleRatio < 1 / 15;
-    if (differentUnits && (primaryMetricCol.unit === 'percent' || secondaryMetricCol.unit === 'percent' || extremeScaleGap)) {
+    if (
+      differentCurrencyScale ||
+      (differentUnits &&
+        (primaryMetricCol.unit === 'percent' ||
+          secondaryMetricCol.unit === 'percent' ||
+          extremeScaleGap))
+    ) {
       hasUnitMismatch = true;
     }
   }
