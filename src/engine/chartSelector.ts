@@ -635,7 +635,13 @@ export function selectChart(rawData: CellValue[][], prompt = ''): ChartDecision 
     baselineFailureReason = 'Current Copilot defaults to ungrouped vertical bars without profile shape comparison.';
   }
   // ── BRANCH 1: Part-to-Whole (% Distribution / Segments) ──────────────────────
-  else if (profile.sumsTo100 || (intent.inferredMessage === 'part_to_whole' && !profile.isOverlappingPercent && !profile.primaryMetricCol?.hasNegatives)) {
+  else if (
+    profile.sumsTo100 ||
+    (intent.inferredMessage === 'part_to_whole' &&
+      !profile.isOverlappingPercent &&
+      !profile.primaryMetricCol?.hasNegatives &&
+      !(profile.primaryMetricCol?.unit === 'percent' && !profile.sumsTo100))
+  ) {
     message = 'part_to_whole';
     branchId = 'B1';
     if (n >= 2 && n <= 5) {
@@ -771,7 +777,8 @@ export function selectChart(rawData: CellValue[][], prompt = ''): ChartDecision 
         n >= 2 &&
         n <= 8 &&
         !profile.primaryMetricCol?.hasNegatives &&
-        !profile.isOverlappingPercent);
+        !profile.isOverlappingPercent &&
+        !(profile.primaryMetricCol?.unit === 'percent' && !profile.sumsTo100));
 
     if (!isBlocked && structurallyOk) {
       const existing = candidates.find((c) => c.chartType === requested);
