@@ -29,9 +29,10 @@ const DATE_PATTERNS = [
   /^fy\d{2,4}$/i,
   /^\d{4}-\d{2}(-\d{2})?$/,
   /^\d{1,2}\/\d{1,2}\/\d{2,4}$/,
-  /^(19|20)\d{2}$/,
   /^(week|wk|month|mo|day|year|yr)\s*\d+$/i,
 ];
+
+const PURE_YEAR_PATTERN = /^(19|20)\d{2}$/;
 
 const PERIOD_HEADER_PATTERN = /^(fy\d{2,4}|(19|20)\d{2}|q[1-4]\s*\d{2,4}|before|after|prior|current|baseline|target)$/i;
 
@@ -181,8 +182,12 @@ function inferUnitFromHeader(header: string, cellHints: (NumericUnit | null)[], 
 function isDateColumn(header: string, rawValues: string[]): boolean {
   if (rawValues.length === 0) return false;
   const h = header.toLowerCase();
-  const headerSuggestsDate = /^(date|month|quarter|year|period|week|day|time|fy)/i.test(h);
-  const matchCount = rawValues.filter((v) => DATE_PATTERNS.some((p) => p.test(v.trim()))).length;
+  const headerSuggestsDate = /^(date|month|quarter|year|period|week|day|time|fy)\b/i.test(h);
+  const matchCount = rawValues.filter(
+    (v) =>
+      DATE_PATTERNS.some((p) => p.test(v.trim())) ||
+      (headerSuggestsDate && PURE_YEAR_PATTERN.test(v.trim()))
+  ).length;
   const ratio = matchCount / rawValues.length;
   return ratio >= 0.75 || (headerSuggestsDate && ratio >= 0.5);
 }
