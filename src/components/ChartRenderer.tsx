@@ -588,30 +588,34 @@ function buildEChartsOption(
   // 11. SCATTER & BUBBLE
   if ((chartType === 'scatter' || chartType === 'bubble') && m1 && m2) {
     const m3 = profile.numericCols[2];
-    const validSizes = m3 ? m3.numericValues.filter((v) => !Number.isNaN(v)) : [];
-    const maxSize = validSizes.length > 0 ? Math.max(...validSizes, 1) : 1;
-    const points = labels
+    const visibleRows = labels
       .map((lbl, i) => ({
         name: lbl,
         x: vals1[i],
         y: vals2[i],
         z: m3 ? m3.numericValues[i] : 18,
       }))
-      .filter((p) => !Number.isNaN(p.x) && !Number.isNaN(p.y))
-      .map((p) => ({
-        name: p.name,
-        value: [p.x, p.y, Number.isNaN(p.z) ? 10 : p.z],
-      }));
+      .filter((p) => !Number.isNaN(p.x) && !Number.isNaN(p.y));
+    const validSizes = m3
+      ? visibleRows.map((p) => p.z).filter((v) => !Number.isNaN(v))
+      : [];
+    const maxSize = validSizes.length > 0 ? Math.max(...validSizes, 0.0001) : 1;
+    const points = visibleRows.map((p) => ({
+      name: p.name,
+      value: [p.x, p.y, Number.isNaN(p.z) ? null : p.z],
+    }));
 
     return {
       textStyle,
       tooltip: {
         trigger: 'item',
         formatter: (raw: unknown) => {
-          const p = raw as { name?: string; value?: number[] };
-          const v = Array.isArray(p.value) ? p.value : [0, 0, 0];
-          const extra = m3 ? `<br/>${escapeHtml(m3.name)}: ${escapeHtml(String(v[2]))}` : '';
-          return `<b>${escapeHtml(p.name || '')}</b><br/>${escapeHtml(m1.name)}: ${escapeHtml(formatMetricValue(v[0], m1))}<br/>${escapeHtml(m2.name)}: ${escapeHtml(formatMetricValue(v[1], m2))}${extra}`;
+          const p = raw as { name?: string; value?: (number | null)[] };
+          const v = Array.isArray(p.value) ? p.value : [0, 0, null];
+          const extra = m3
+            ? `<br/>${escapeHtml(m3.name)}: ${escapeHtml(v[2] == null ? 'N/A' : String(v[2]))}`
+            : '';
+          return `<b>${escapeHtml(p.name || '')}</b><br/>${escapeHtml(m1.name)}: ${escapeHtml(formatMetricValue(Number(v[0] ?? 0), m1))}<br/>${escapeHtml(m2.name)}: ${escapeHtml(formatMetricValue(Number(v[1] ?? 0), m2))}${extra}`;
         },
       },
       grid: { left: 58, right: 32, top: 28, bottom: 44 },
@@ -625,8 +629,11 @@ function buildEChartsOption(
       series: [
         {
           type: 'scatter',
-          symbolSize: (val: number[]) =>
-            chartType === 'bubble' && m3 ? Math.max(16, (val[2] / maxSize) * 48) : 15,
+          symbolSize: (val: (number | null)[]) => {
+            if (chartType !== 'bubble' || !m3) return 15;
+            if (val[2] == null || Number.isNaN(val[2])) return 14;
+            return Math.max(16, (val[2] / maxSize) * 48);
+          },
           data: points.map((pt) => ({
             ...pt,
             itemStyle: {
