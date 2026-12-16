@@ -105,10 +105,11 @@ export function parseWorkbookBuffer(buffer: ArrayBuffer, fileName: string): Impo
     wb = XLSX.read(new Uint8Array(buffer), { type: 'array' });
   }
 
-  const sheets: ImportedSheet[] = [];
-  for (const sheetName of wb.SheetNames) {
+  const visibleSheets: ImportedSheet[] = [];
+  const allSheets: ImportedSheet[] = [];
+  wb.SheetNames.forEach((sheetName, idx) => {
     const ws = wb.Sheets[sheetName];
-    if (!ws) continue;
+    if (!ws) return;
     const rawRows = XLSX.utils.sheet_to_json<CellValue[]>(ws, {
       header: 1,
       raw: false,
@@ -116,9 +117,15 @@ export function parseWorkbookBuffer(buffer: ArrayBuffer, fileName: string): Impo
     });
     const rows = normalizeImportedRows(rawRows);
     if (rows.length >= 2) {
-      sheets.push({ name: sheetName, rows });
+      const sheetObj = { name: sheetName, rows };
+      allSheets.push(sheetObj);
+      const hiddenFlag = wb.Workbook?.Sheets?.[idx]?.Hidden;
+      if (!hiddenFlag) {
+        visibleSheets.push(sheetObj);
+      }
     }
-  }
+  });
+  const sheets = visibleSheets.length > 0 ? visibleSheets : allSheets;
 
   if (sheets.length === 0) {
     throw new Error(
