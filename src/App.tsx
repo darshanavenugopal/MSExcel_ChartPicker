@@ -142,6 +142,7 @@ export const App: React.FC = () => {
   };
 
   const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    if (!Array.from(e.dataTransfer.types).includes('Files')) return;
     e.preventDefault();
     if (!isDraggingFile) setIsDraggingFile(true);
   };
@@ -153,6 +154,7 @@ export const App: React.FC = () => {
   };
 
   const handleDrop = async (e: React.DragEvent<HTMLDivElement>) => {
+    if (!Array.from(e.dataTransfer.types).includes('Files')) return;
     e.preventDefault();
     setIsDraggingFile(false);
     const file = e.dataTransfer.files?.[0];
