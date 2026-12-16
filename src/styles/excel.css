@@ -1166,3 +1166,146 @@ body,
 .open-sheet-btn:hover {
   background: #0b5a2f;
 }
+
+/* Visually-hidden file input (Edge / iframe compatible, not display:none) */
+.sr-only-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Import status / error banner */
+.import-status-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 500;
+  border-bottom: 1px solid #e1dfdd;
+}
+
+.import-status-info {
+  background: #e6f4ea;
+  color: #0b5a2f;
+  border-bottom-color: #b7e1c4;
+}
+
+.import-status-error {
+  background: #fef2f2;
+  color: #a4262c;
+  border-bottom-color: #f3c6c6;
+}
+
+.import-banner-close {
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 3px;
+}
+
+.import-banner-close:hover {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+/* Drag-and-drop overlay */
+.file-drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(16, 124, 65, 0.14);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.file-drop-card {
+  background: #ffffff;
+  border: 2px dashed #107c41;
+  border-radius: 10px;
+  padding: 28px 36px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: #107c41;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.16);
+}
+
+.file-drop-card span {
+  font-size: 12.5px;
+  color: #475569;
+}
+
+/* Paste Data modal */
+.paste-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.paste-modal {
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  width: min(560px, 92vw);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.2);
+}
+
+.paste-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  color: #1e293b;
+}
+
+.paste-modal-hint {
+  margin: 0;
+  font-size: 12px;
+  color: #475569;
+}
+
+.paste-modal-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-family: Consolas, 'Cascadia Code', monospace;
+  font-size: 12px;
+  resize: vertical;
+  color: #1e293b;
+}
+
+.paste-modal-textarea:focus {
+  outline: 2px solid #107c41;
+  border-color: #107c41;
+}
+
+.paste-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

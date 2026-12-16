@@ -1,7 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
-import * as XLSX from 'xlsx';
 import {
   BarChart3,
+  ClipboardPaste,
   Columns2,
   FileSpreadsheet,
   GitBranch,
@@ -11,9 +11,15 @@ import {
   Share2,
   Sparkles,
   Upload,
+  X,
 } from 'lucide-react';
 import { SAMPLE_WORKBOOKS } from './data/sampleWorkbooks';
 import { selectChart } from './engine/chartSelector';
+import {
+  ImportedSheet,
+  parsePastedTableText,
+  parseWorkbookBuffer,
+} from './engine/fileImporter';
 import { CellValue, ChartType } from './engine/types';
 import { ChartRenderer } from './components/ChartRenderer';
 import { CopilotLogo, CopilotPane } from './components/CopilotPane';
@@ -37,6 +43,14 @@ export const App: React.FC = () => {
   const [copilotOpen, setCopilotOpen] = useState<boolean>(true);
   const [activeChartOverride, setActiveChartOverride] = useState<ChartType | null>(null);
   const [ribbonView, setRibbonView] = useState<RibbonView>('sheet');
+  const [importedSheets, setImportedSheets] = useState<ImportedSheet[] | null>(null);
+  const [activeImportedIdx, setActiveImportedIdx] = useState<number>(0);
+  const [importBanner, setImportBanner] = useState<{ kind: 'info' | 'error'; text: string } | null>(
+    null
+  );
+  const [isDraggingFile, setIsDraggingFile] = useState<boolean>(false);
+  const [pasteModalOpen, setPasteModalOpen] = useState<boolean>(false);
+  const [pasteText, setPasteText] = useState<string>('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const activeWorkbook = useMemo(
@@ -51,6 +65,8 @@ export const App: React.FC = () => {
     const wb = SAMPLE_WORKBOOKS.find((w) => w.id === id);
     if (!wb) return;
     setWorkbookId(wb.id);
+    setImportedSheets(null);
+    setImportBanner(null);
     setSheetData(wb.data.map((r) => [...r]));
     setSheetTitle(wb.sheetName);
     setPrompt(wb.defaultPrompt);
@@ -75,27 +91,89 @@ export const App: React.FC = () => {
     setActiveChartOverride(null);
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const importFile = async (file: File) => {
+    try {
+      const buffer = await file.arrayBuffer();
+      const result = parseWorkbookBuffer(buffer, file.name);
+      const activeSheet = result.sheets[result.activeSheetIndex];
+      setImportedSheets(result.sheets);
+      setActiveImportedIdx(result.activeSheetIndex);
+      setSheetData(activeSheet.rows);
+      setSheetTitle(result.title);
+      setPrompt('Recommend the best chart for this uploaded sheet');
+      setActiveChartOverride(null);
+      setSelectedCell({ row: 1, col: 1 });
+      setRibbonView('sheet');
+      setImportBanner({
+        kind: 'info',
+        text: `Imported "${file.name}" (${activeSheet.name}: ${activeSheet.rows.length - 1} data rows × ${activeSheet.rows[0]?.length ?? 0} cols).`,
+      });
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Unable to read this file. Try saving as .xlsx or .csv.';
+      setImportBanner({ kind: 'error', text: `Import failed: ${message}` });
+    }
+  };
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (evt) => {
-      const data = evt.target?.result;
-      if (!data) return;
-      const wb = XLSX.read(data, { type: 'array' });
-      const firstSheet = wb.SheetNames[0];
-      const ws = wb.Sheets[firstSheet];
-      const rows = XLSX.utils.sheet_to_json<CellValue[]>(ws, { header: 1, raw: false });
-      if (rows.length >= 2) {
-        setSheetData(rows);
-        setSheetTitle(file.name.replace(/\.(xlsx|xls|csv)$/i, ''));
-        setPrompt('Recommend the best chart for this uploaded sheet');
-        setActiveChartOverride(null);
-        setRibbonView('sheet');
-      }
-    };
-    reader.readAsArrayBuffer(file);
-    e.target.value = '';
+    await importFile(file);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const handleSelectImportedSheet = (idx: number) => {
+    if (!importedSheets || !importedSheets[idx]) return;
+    setActiveImportedIdx(idx);
+    setSheetData(importedSheets[idx].rows.map((r) => [...r]));
+    setActiveChartOverride(null);
+    setSelectedCell({ row: 1, col: 1 });
+    setRibbonView('sheet');
+  };
+
+  const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    if (!isDraggingFile) setIsDraggingFile(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
+    if (e.currentTarget === e.target) {
+      setIsDraggingFile(false);
+    }
+  };
+
+  const handleDrop = async (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDraggingFile(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) {
+      await importFile(file);
+    }
+  };
+
+  const handleApplyPastedData = () => {
+    try {
+      const rows = parsePastedTableText(pasteText);
+      setImportedSheets([{ name: 'Pasted_Data', rows }]);
+      setActiveImportedIdx(0);
+      setSheetData(rows);
+      setSheetTitle('Pasted_Sheet');
+      setPrompt('Recommend the best chart for this pasted table');
+      setActiveChartOverride(null);
+      setSelectedCell({ row: 1, col: 1 });
+      setRibbonView('sheet');
+      setPasteModalOpen(false);
+      setPasteText('');
+      setImportBanner({
+        kind: 'info',
+        text: `Loaded pasted table (${rows.length - 1} data rows × ${rows[0]?.length ?? 0} cols).`,
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Could not parse pasted data.';
+      setImportBanner({ kind: 'error', text: message });
+    }
   };
 
   const activeCellValue =
@@ -111,7 +189,21 @@ export const App: React.FC = () => {
   const statusMetric = decision.profile.primaryMetricCol;
 
   return (
-    <div className="excel-app">
+    <div
+      className="excel-app"
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
+      {isDraggingFile && (
+        <div className="file-drop-overlay" onDragLeave={() => setIsDraggingFile(false)}>
+          <div className="file-drop-card">
+            <Upload size={28} />
+            <strong>Drop your .xlsx, .xls, or .csv file here</strong>
+            <span>ChartPicker will profile the sheet and recommend the optimal chart immediately</span>
+          </div>
+        </div>
+      )}
       {/* 1. Microsoft 365 Excel Green Title Bar */}
       <header className="excel-titlebar">
         <div className="titlebar-left">
@@ -208,17 +300,31 @@ export const App: React.FC = () => {
 
         <div className="ribbon-sep" />
 
-        <div className="ribbon-group">
+        <div className="ribbon-group ribbon-group-row">
           <input
+            id="sheet-file-upload"
             ref={fileInputRef}
             type="file"
-            accept=".xlsx,.xls,.csv"
-            hidden
+            className="sr-only-file-input"
+            accept=".xlsx,.xls,.xlsm,.xlsb,.csv,.tsv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,text/tab-separated-values"
             onChange={handleFileUpload}
           />
-          <button className="ribbon-btn" onClick={() => fileInputRef.current?.click()}>
+          <label
+            htmlFor="sheet-file-upload"
+            className="ribbon-btn"
+            title="Import a local .xlsx, .xls, .csv, or .tsv file (or drag & drop anywhere)"
+          >
             <Upload size={15} />
             <span>Import .xlsx / .csv</span>
+          </label>
+          <button
+            type="button"
+            className="ribbon-btn"
+            onClick={() => setPasteModalOpen(true)}
+            title="Paste cells directly from Excel or CSV text"
+          >
+            <ClipboardPaste size={15} />
+            <span>Paste Data</span>
           </button>
         </div>
 
@@ -254,6 +360,22 @@ export const App: React.FC = () => {
       </div>
 
       {/* 4. Excel Formula Bar */}
+      {importBanner && (
+        <div
+          className={`import-status-banner ${importBanner.kind === 'error' ? 'import-status-error' : 'import-status-info'}`}
+          role="status"
+        >
+          <span>{importBanner.text}</span>
+          <button
+            type="button"
+            className="import-banner-close"
+            onClick={() => setImportBanner(null)}
+            aria-label="Dismiss message"
+          >
+            <X size={13} />
+          </button>
+        </div>
+      )}
       {ribbonView === 'sheet' && (
         <div className="excel-formula-bar">
           <div className="formula-name-box" title="Active Cell">
@@ -328,10 +450,20 @@ export const App: React.FC = () => {
 
       {/* 6. Excel Sheet Tabs Bar */}
       <div className="excel-sheet-tabs">
+        {importedSheets &&
+          importedSheets.map((sh, idx) => (
+            <button
+              key={`imported-${sh.name}-${idx}`}
+              className={`sheet-tab ${idx === activeImportedIdx && ribbonView === 'sheet' ? 'active' : ''}`}
+              onClick={() => handleSelectImportedSheet(idx)}
+            >
+              {sh.name}
+            </button>
+          ))}
         {SAMPLE_WORKBOOKS.slice(0, 6).map((wb) => (
           <button
             key={wb.id}
-            className={`sheet-tab ${wb.id === workbookId && ribbonView === 'sheet' ? 'active' : ''}`}
+            className={`sheet-tab ${!importedSheets && wb.id === workbookId && ribbonView === 'sheet' ? 'active' : ''}`}
             onClick={() => handleLoadWorkbook(wb.id)}
           >
             {wb.sheetName}
@@ -341,6 +473,47 @@ export const App: React.FC = () => {
           + All 17 Sheets
         </button>
       </div>
+
+      {pasteModalOpen && (
+        <div className="paste-modal-backdrop" onClick={() => setPasteModalOpen(false)}>
+          <div className="paste-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="paste-modal-header">
+              <strong>Paste Excel or CSV Data</strong>
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => setPasteModalOpen(false)}
+                aria-label="Close paste dialog"
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <p className="paste-modal-hint">
+              Copy any range directly from Excel (Ctrl+C) and paste below, or paste CSV text with a header row.
+            </p>
+            <textarea
+              className="paste-modal-textarea"
+              rows={8}
+              value={pasteText}
+              onChange={(e) => setPasteText(e.target.value)}
+              placeholder={'Segment\tSales ($M)\tProfit Margin (%)\nEnterprise\t$42M\t24%\nMid-Market\t$28M\t19%\nSMB\t$16M\t11%'}
+              autoFocus
+            />
+            <div className="paste-modal-actions">
+              <button type="button" className="ribbon-btn" onClick={() => setPasteModalOpen(false)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="ribbon-btn ribbon-btn-copilot"
+                onClick={handleApplyPastedData}
+              >
+                Load &amp; Chart
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 7. Excel Bottom Status Bar */}
       <footer className="excel-statusbar">
