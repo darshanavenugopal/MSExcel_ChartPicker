@@ -17,6 +17,15 @@ const MCKINSEY_EXCEL_GREEN = '#107C41';
 const MCKINSEY_MUTED = '#CBD5E1';
 const MCKINSEY_SERIES = ['#0F6CBD', '#475569', '#94A3B8', '#CBD5E1', '#107C41', '#64748B'];
 
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function buildEChartsOption(
   profile: DataProfile,
   chartType: ChartType,
@@ -554,8 +563,8 @@ function buildEChartsOption(
         formatter: (raw: unknown) => {
           const p = raw as { name?: string; value?: number[] };
           const v = Array.isArray(p.value) ? p.value : [0, 0, 0];
-          const extra = m3 ? `<br/>${m3.name}: ${v[2]}` : '';
-          return `<b>${p.name || ''}</b><br/>${m1.name}: ${formatMetricValue(v[0], m1)}<br/>${m2.name}: ${formatMetricValue(v[1], m2)}${extra}`;
+          const extra = m3 ? `<br/>${escapeHtml(m3.name)}: ${escapeHtml(String(v[2]))}` : '';
+          return `<b>${escapeHtml(p.name || '')}</b><br/>${escapeHtml(m1.name)}: ${escapeHtml(formatMetricValue(v[0], m1))}<br/>${escapeHtml(m2.name)}: ${escapeHtml(formatMetricValue(v[1], m2))}${extra}`;
         },
       },
       grid: { left: 58, right: 32, top: 28, bottom: 44 },
