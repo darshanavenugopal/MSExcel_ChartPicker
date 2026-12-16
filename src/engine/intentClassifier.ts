@@ -119,17 +119,28 @@ function normalizeHeaderForMatch(header: string): string {
     .trim();
 }
 
-function promptMatchesHeader(promptLower: string, header: string): boolean {
+function promptMatchScore(promptLower: string, header: string): number {
   const norm = normalizeHeaderForMatch(header);
-  if (!norm) return false;
-  if (promptLower.includes(norm)) return true;
+  if (!norm) return 0;
+  if (new RegExp(`\\b${norm.replace(/\s+/g, '\\s+')}s?\\b`, 'i').test(promptLower)) {
+    return 2;
+  }
   const words = norm.split(' ').filter((w) => w.length >= 3);
-  if (words.length === 0) return false;
-  // Match if primary significant word (e.g. "sales", "profit", "segment") appears as a word in prompt
-  return words.some((w) => new RegExp(`\\b${w}s?\\b`, 'i').test(promptLower));
+  if (words.length === 0) return 0;
+  return words.some((w) => new RegExp(`\\b${w}s?\\b`, 'i').test(promptLower)) ? 1 : 0;
 }
 
-function parseSimpleNumber(v: CellValue): number {
+function headerUnitScale(header: string): number {
+  const m = header.match(/\((?:[^)]*?)([$€£¥]\s*)?(k|m|b)\b[^)]*\)/i);
+  if (!m) return 1;
+  const suffix = m[2].toUpperCase();
+  if (suffix === 'K') return 1e3;
+  if (suffix === 'M') return 1e6;
+  if (suffix === 'B') return 1e9;
+  return 1;
+}
+
+function parseSimpleNumber(v: CellValue, colScale = 1): number {
   if (typeof v === 'number') return v;
   const s = String(v ?? '').trim();
   if (!s) return Number.NaN;
@@ -139,9 +150,9 @@ function parseSimpleNumber(v: CellValue): number {
   if (!m) return Number.NaN;
   let num = parseFloat(m[1]);
   const suffix = (m[2] || '').toUpperCase();
-  if (suffix === 'K') num *= 1e3;
-  else if (suffix === 'M') num *= 1e6;
-  else if (suffix === 'B') num *= 1e9;
+  if (suffix === 'K') num = (num * 1e3) / colScale;
+  else if (suffix === 'M') num = (num * 1e6) / colScale;
+  else if (suffix === 'B') num = (num * 1e9) / colScale;
   return neg ? -Math.abs(num) : num;
 }
 
@@ -159,14 +170,15 @@ export function projectSheetForPrompt(rawData: CellValue[][], prompt: string): C
   if (headers.length < 4) return rawData;
 
   const promptLower = prompt.toLowerCase();
-  const matchedIndices: number[] = [];
+  const matched: { idx: number; score: number }[] = [];
   headers.forEach((h, idx) => {
-    if (promptMatchesHeader(promptLower, h)) {
-      matchedIndices.push(idx);
+    const score = promptMatchScore(promptLower, h);
+    if (score > 0) {
+      matched.push({ idx, score });
     }
   });
 
-  if (matchedIndices.length < 2) return rawData;
+  if (matched.length < 2) return rawData;
 
   // Classify matched columns into categorical vs numeric
   const isNumericCol = (colIdx: number) => {
@@ -178,19 +190,27 @@ export function projectSheetForPrompt(rawData: CellValue[][], prompt: string): C
     return numCount / nonEmpty.length >= 0.7;
   };
 
-  const matchedCat = matchedIndices.filter((i) => !isNumericCol(i));
-  const matchedNum = matchedIndices.filter((i) => isNumericCol(i));
+  const allMatchedCat = matched.filter((m) => !isNumericCol(m.idx));
+  const matchedNum = matched.filter((m) => isNumericCol(m.idx)).map((m) => m.idx);
 
-  if (matchedCat.length === 0 || matchedNum.length === 0) return rawData;
+  if (allMatchedCat.length === 0 || matchedNum.length === 0) return rawData;
 
-  const selectedCols = [matchedCat[0], ...matchedNum];
+  // Prefer exact full-header matches (score 2) over weak partial-word matches (score 1)
+  const hasExactCat = allMatchedCat.some((m) => m.score === 2);
+  const keptCat = (hasExactCat ? allMatchedCat.filter((m) => m.score === 2) : allMatchedCat).map(
+    (m) => m.idx
+  );
+
+  // Preserve all matched dimensions (e.g. Region + Product hierarchy, or Month + Region)
+  const selectedCols = [...keptCat, ...matchedNum];
   const needsProjection = selectedCols.length < headers.length;
 
-  // Check if the chosen category column has duplicate labels (raw transactional rows)
-  const catIdx = matchedCat[0];
+  // Only aggregate duplicate rows when projecting to a single grouping dimension
+  const catIdx = keptCat[0];
   const catValues = dataRows.map((r) => String(r[catIdx] ?? '').trim()).filter(Boolean);
   const uniqueCats = new Set(catValues);
-  const hasDuplicateCategories = uniqueCats.size >= 2 && uniqueCats.size < catValues.length;
+  const hasDuplicateCategories =
+    keptCat.length === 1 && uniqueCats.size >= 1 && uniqueCats.size < catValues.length;
 
   if (!needsProjection && !hasDuplicateCategories) return rawData;
 
@@ -201,12 +221,12 @@ export function projectSheetForPrompt(rawData: CellValue[][], prompt: string): C
     ];
   }
 
-  // Aggregate duplicate rows by category (sum values, average % rate columns)
-  const isPercentCol = selectedCols.map((c, pos) => {
-    if (pos === 0) return false;
+  // Aggregate duplicate rows by category (sum values in header unit scale, average % rate columns)
+  const isPercentCol = matchedNum.map((c) => {
     const h = headers[c].toLowerCase();
     return h.includes('%') || h.includes('margin') || h.includes('rate') || h.includes('pct');
   });
+  const colScales = matchedNum.map((c) => headerUnitScale(headers[c]));
 
   const groups = new Map<string, { sums: number[]; counts: number[] }>();
   for (const r of dataRows) {
@@ -221,7 +241,7 @@ export function projectSheetForPrompt(rawData: CellValue[][], prompt: string): C
       groups.set(key, entry);
     }
     matchedNum.forEach((colIdx, mIdx) => {
-      const val = parseSimpleNumber(r[colIdx]);
+      const val = parseSimpleNumber(r[colIdx], colScales[mIdx]);
       if (!Number.isNaN(val)) {
         entry!.sums[mIdx] += val;
         entry!.counts[mIdx] += 1;
@@ -236,7 +256,7 @@ export function projectSheetForPrompt(rawData: CellValue[][], prompt: string): C
       const cnt = entry.counts[mIdx];
       if (cnt === 0) {
         row.push('');
-      } else if (isPercentCol[mIdx + 1]) {
+      } else if (isPercentCol[mIdx]) {
         row.push(`${(entry.sums[mIdx] / cnt).toFixed(1)}%`);
       } else {
         row.push(Number(entry.sums[mIdx].toFixed(2)));
