@@ -102,8 +102,19 @@ function buildMcKinseySynthesis(
       keyCallout = `Leader: ${f.topLabel} (${f.topValueFormatted})`;
       break;
     case 'multi_series_comparison':
-      if (profile.hasUnitMismatch && f.secondaryMetricName && f.secondaryTopValueFormatted && f.secondaryBottomLabel && f.secondaryBottomValueFormatted) {
-        actionTitle = `${f.topLabel} leads ${f.primaryMetricName} (${f.topValueFormatted}) & ${f.secondaryMetricName} (${f.secondaryTopValueFormatted}); ${f.secondaryBottomLabel} lags at ${f.secondaryBottomValueFormatted}`;
+      if (
+        profile.hasUnitMismatch &&
+        f.secondaryMetricName &&
+        f.secondaryTopLabel &&
+        f.secondaryTopValueFormatted &&
+        f.secondaryBottomLabel &&
+        f.secondaryBottomValueFormatted
+      ) {
+        if (f.secondaryTopLabel === f.topLabel) {
+          actionTitle = `${f.topLabel} leads ${f.primaryMetricName} (${f.topValueFormatted}) & ${f.secondaryMetricName} (${f.secondaryTopValueFormatted}); ${f.secondaryBottomLabel} lags at ${f.secondaryBottomValueFormatted}`;
+        } else {
+          actionTitle = `${f.topLabel} leads ${f.primaryMetricName} (${f.topValueFormatted}), while ${f.secondaryTopLabel} leads ${f.secondaryMetricName} (${f.secondaryTopValueFormatted}); ${f.secondaryBottomLabel} lags at ${f.secondaryBottomValueFormatted}`;
+        }
         keyCallout = `${f.secondaryGapFormatted} margin spread`;
       } else {
         actionTitle = `${f.topLabel} leads ${f.primaryMetricName} at ${f.topValueFormatted} vs. ${f.bottomLabel} (${f.bottomValueFormatted})`;
