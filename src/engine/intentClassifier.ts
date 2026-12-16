@@ -131,7 +131,9 @@ function promptMatchScore(promptLower: string, header: string): number {
 }
 
 function headerUnitScale(header: string): number {
-  const m = header.match(/\((?:[^)]*?)(?:[$€£¥]\s*|\b)(k|m|b)\b[^)]*\)/i);
+  const m = header.match(
+    /\((?:[^)]*?)(?:(?:[$€£¥]|usd|eur|gbp|jpy|inr|cad|aud)\s*|\b)(k|m|b)\b[^)]*\)/i
+  );
   if (!m) return 1;
   const suffix = m[1].toUpperCase();
   if (suffix === 'K') return 1e3;
