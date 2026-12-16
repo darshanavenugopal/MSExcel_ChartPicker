@@ -113,16 +113,25 @@ function computeStdDev(values: number[], mean: number): number {
 }
 
 function computePearsonR(xs: number[], ys: number[]): number | null {
-  const n = Math.min(xs.length, ys.length);
+  const len = Math.min(xs.length, ys.length);
+  const pairedX: number[] = [];
+  const pairedY: number[] = [];
+  for (let i = 0; i < len; i++) {
+    if (!Number.isNaN(xs[i]) && !Number.isNaN(ys[i])) {
+      pairedX.push(xs[i]);
+      pairedY.push(ys[i]);
+    }
+  }
+  const n = pairedX.length;
   if (n < 3) return null;
-  const meanX = xs.slice(0, n).reduce((a, b) => a + b, 0) / n;
-  const meanY = ys.slice(0, n).reduce((a, b) => a + b, 0) / n;
+  const meanX = pairedX.reduce((a, b) => a + b, 0) / n;
+  const meanY = pairedY.reduce((a, b) => a + b, 0) / n;
   let num = 0;
   let denX = 0;
   let denY = 0;
   for (let i = 0; i < n; i++) {
-    const dx = xs[i] - meanX;
-    const dy = ys[i] - meanY;
+    const dx = pairedX[i] - meanX;
+    const dy = pairedY[i] - meanY;
     num += dx * dy;
     denX += dx * dx;
     denY += dy * dy;
@@ -211,23 +220,25 @@ export function profileSheet(rawData: CellValue[][]): DataProfile {
       kind = 'geo';
     }
 
-    const numericValues = kind === 'numeric' ? validParsed.map((p) => p.value) : [];
-    const sum = numericValues.reduce((a, b) => a + b, 0);
-    const mean = numericValues.length > 0 ? sum / numericValues.length : 0;
-    const min = numericValues.length > 0 ? Math.min(...numericValues) : 0;
-    const max = numericValues.length > 0 ? Math.max(...numericValues) : 0;
-    const median = computeMedian(numericValues);
-    const stdDev = computeStdDev(numericValues, mean);
-    const hasNegatives = numericValues.some((v) => v < 0);
+    // Keep numericValues row-aligned with rows/labels (NaN for blank cells)
+    const numericValues = kind === 'numeric' ? parsed.map((p) => (p ? p.value : Number.NaN)) : [];
+    const validNumbers = numericValues.filter((v) => !Number.isNaN(v));
+    const sum = validNumbers.reduce((a, b) => a + b, 0);
+    const mean = validNumbers.length > 0 ? sum / validNumbers.length : 0;
+    const min = validNumbers.length > 0 ? Math.min(...validNumbers) : 0;
+    const max = validNumbers.length > 0 ? Math.max(...validNumbers) : 0;
+    const median = computeMedian(validNumbers);
+    const stdDev = computeStdDev(validNumbers, mean);
+    const hasNegatives = validNumbers.some((v) => v < 0);
 
     const uniqueValues = Array.from(new Set(nonEmptyRaw));
     const cardinality = uniqueValues.length;
 
-    let isMonotonicIncreasing = numericValues.length >= 3;
-    let isMonotonicDecreasing = numericValues.length >= 3;
-    for (let i = 1; i < numericValues.length; i++) {
-      if (numericValues[i] < numericValues[i - 1]) isMonotonicIncreasing = false;
-      if (numericValues[i] > numericValues[i - 1]) isMonotonicDecreasing = false;
+    let isMonotonicIncreasing = validNumbers.length >= 3;
+    let isMonotonicDecreasing = validNumbers.length >= 3;
+    for (let i = 1; i < validNumbers.length; i++) {
+      if (validNumbers[i] < validNumbers[i - 1]) isMonotonicIncreasing = false;
+      if (validNumbers[i] > validNumbers[i - 1]) isMonotonicDecreasing = false;
     }
 
     const firstCurrency = validParsed.find((p) => p.currencySymbol)?.currencySymbol;
@@ -459,13 +470,33 @@ function buildProfilerFacts(args: {
 
   const vals = primaryMetricCol.numericValues;
   const labels = primaryCategoryCol ? primaryCategoryCol.rawValues : vals.map((_, i) => `Row ${i + 1}`);
-  const pairs = vals.map((v, i) => ({ label: labels[i] || `Row ${i + 1}`, value: v, idx: i }));
+  const pairs = vals
+    .map((v, i) => ({ label: labels[i] || `Row ${i + 1}`, value: v, idx: i }))
+    .filter((p) => !Number.isNaN(p.value));
+  if (pairs.length === 0) {
+    return {
+      rowCount,
+      primaryMetricName: primaryMetricCol.name,
+      primaryCategoryName: primaryCategoryCol?.name || 'Item',
+      topLabel: 'N/A',
+      topValue: 0,
+      topValueFormatted: '0',
+      bottomLabel: 'N/A',
+      bottomValue: 0,
+      bottomValueFormatted: '0',
+      total: 0,
+      totalFormatted: '0',
+      topSharePct: 0,
+      top2SharePct: 0,
+      verifiedNumbers: ['0'],
+    };
+  }
   const sorted = [...pairs].sort((a, b) => b.value - a.value);
 
   const top = sorted[0];
   const bottom = sorted[sorted.length - 1];
   const total = primaryMetricCol.sum;
-  const positiveTotal = vals.filter((v) => v > 0).reduce((a, b) => a + b, 0);
+  const positiveTotal = pairs.filter((p) => p.value > 0).reduce((a, p) => a + p.value, 0);
   const topSharePct = positiveTotal > 0 ? Number(((top.value / positiveTotal) * 100).toFixed(1)) : 0;
   const top2SharePct =
     positiveTotal > 0 && sorted.length >= 2
@@ -482,7 +513,7 @@ function buildProfilerFacts(args: {
   register(String(topSharePct));
   register(String(top2SharePct));
   register(String(rowCount));
-  for (const v of vals) register(formatMetricValue(v, primaryMetricCol));
+  for (const p of pairs) register(formatMetricValue(p.value, primaryMetricCol));
   for (const lbl of labels) register(lbl);
 
   const facts: ProfilerFacts = {
@@ -504,36 +535,40 @@ function buildProfilerFacts(args: {
 
   if (secondaryMetricCol && secondaryMetricCol.numericValues.length === vals.length) {
     const sVals = secondaryMetricCol.numericValues;
-    const sPairs = sVals.map((v, i) => ({ label: labels[i] || `Row ${i + 1}`, value: v, idx: i }));
-    const sSorted = [...sPairs].sort((a, b) => b.value - a.value);
-    const sTop = sSorted[0];
-    const sBot = sSorted[sSorted.length - 1];
-    const gap = Number((sTop.value - sBot.value).toFixed(1));
-    const gapSuffix = secondaryMetricCol.unit === 'percent' ? 'pp' : '';
+    const sPairs = sVals
+      .map((v, i) => ({ label: labels[i] || `Row ${i + 1}`, value: v, idx: i }))
+      .filter((p) => !Number.isNaN(p.value));
+    if (sPairs.length > 0) {
+      const sSorted = [...sPairs].sort((a, b) => b.value - a.value);
+      const sTop = sSorted[0];
+      const sBot = sSorted[sSorted.length - 1];
+      const gap = Number((sTop.value - sBot.value).toFixed(1));
+      const gapSuffix = secondaryMetricCol.unit === 'percent' ? 'pp' : '';
 
-    facts.secondaryMetricName = secondaryMetricCol.name;
-    facts.secondaryTopLabel = sTop.label;
-    facts.secondaryTopValueFormatted = formatMetricValue(sTop.value, secondaryMetricCol);
-    facts.secondaryBottomLabel = sBot.label;
-    facts.secondaryBottomValueFormatted = formatMetricValue(sBot.value, secondaryMetricCol);
-    facts.secondaryGapFormatted = `${gap}${gapSuffix}`;
+      facts.secondaryMetricName = secondaryMetricCol.name;
+      facts.secondaryTopLabel = sTop.label;
+      facts.secondaryTopValueFormatted = formatMetricValue(sTop.value, secondaryMetricCol);
+      facts.secondaryBottomLabel = sBot.label;
+      facts.secondaryBottomValueFormatted = formatMetricValue(sBot.value, secondaryMetricCol);
+      facts.secondaryGapFormatted = `${gap}${gapSuffix}`;
 
-    register(facts.secondaryTopValueFormatted);
-    register(facts.secondaryBottomValueFormatted);
-    register(facts.secondaryGapFormatted);
-    for (const v of sVals) register(formatMetricValue(v, secondaryMetricCol));
+      register(facts.secondaryTopValueFormatted);
+      register(facts.secondaryBottomValueFormatted);
+      register(facts.secondaryGapFormatted);
+      for (const sp of sPairs) register(formatMetricValue(sp.value, secondaryMetricCol));
 
-    // Simple residual outlier check (e.g., low volume but high margin)
-    const meanX = primaryMetricCol.mean;
-    const meanY = secondaryMetricCol.mean;
-    const outlierCandidate = pairs.find(
-      (p) => p.value < meanX && sVals[p.idx] > meanY
-    );
-    if (outlierCandidate) {
-      const sValFmt = formatMetricValue(sVals[outlierCandidate.idx], secondaryMetricCol);
-      facts.outlierLabel = outlierCandidate.label;
-      facts.outlierDetail = `${outlierCandidate.label} (${formatMetricValue(outlierCandidate.value, primaryMetricCol)}, ${sValFmt})`;
-      register(sValFmt);
+      // Simple residual outlier check (e.g., low volume but high margin)
+      const meanX = primaryMetricCol.mean;
+      const meanY = secondaryMetricCol.mean;
+      const outlierCandidate = pairs.find(
+        (p) => p.value < meanX && !Number.isNaN(sVals[p.idx]) && sVals[p.idx] > meanY
+      );
+      if (outlierCandidate) {
+        const sValFmt = formatMetricValue(sVals[outlierCandidate.idx], secondaryMetricCol);
+        facts.outlierLabel = outlierCandidate.label;
+        facts.outlierDetail = `${outlierCandidate.label} (${formatMetricValue(outlierCandidate.value, primaryMetricCol)}, ${sValFmt})`;
+        register(sValFmt);
+      }
     }
   }
 
