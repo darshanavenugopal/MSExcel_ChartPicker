@@ -5,7 +5,6 @@ export default defineConfig(({ mode }) => ({
   plugins: [react()],
   base: mode === 'production' ? '/MSExcel_ChartPicker/' : '/',
   server: {
-    host: true,
     allowedHosts: ['.preview.devinapps.com'],
   },
 }));
